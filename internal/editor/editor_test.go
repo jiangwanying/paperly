@@ -966,6 +966,30 @@ func TestReturnExitsList(t *testing.T) {
 	}
 }
 
+// The parser includes the space after an empty list marker. Leaving that
+// item must keep both the preceding paragraph and any remaining items.
+func TestReturnOnEmptyListItem(t *testing.T) {
+	for _, tc := range []struct{ list, want string }{
+		{"1. ", "前文\n\n新段落\n\n后文"},
+		{"1. \n2. 后项", "前文\n\n新段落\n\n2. 后项\n\n后文"},
+	} {
+		ed := New(doc.New("前文\n\n"+tc.list+"\n\n后文"), NewShared())
+		tt := ui.NewTester(ed.View, 860, 600)
+		tt.Frame()
+		ed.Activate(1)
+		tt.Frame()
+		tt.Key(0, ui.KeyEnd)
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		tt.Type("新段落")
+		tt.Frame()
+		if got := ed.Doc().Source(); got != tc.want {
+			t.Errorf("leaving %q produced %q, want %q", tc.list, got, tc.want)
+		}
+	}
+}
+
 // Return in the middle of an item splits it in two, both of them items.
 func TestReturnSplitsItem(t *testing.T) {
 	ed := New(doc.New("- 两半"), NewShared())

@@ -6,7 +6,7 @@
 
 光标落在哪里，哪里就露出源码；其余部分始终是你保存后看到的样子。
 
-[![Version](https://img.shields.io/badge/version-0.1.3_preview-blue)](#) [![Built with MyGo](https://img.shields.io/badge/built%20with-MyGo-3B82F6)](https://mygo.run) [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#) [![License](https://img.shields.io/badge/license-MIT-green)](#) [![Tests](https://img.shields.io/badge/tests-go%20test%20.%2F...-success)](#从源码构建)
+[![Version](https://img.shields.io/badge/version-0.1.4_preview-blue)](#) [![Built with MyGo](https://img.shields.io/badge/built%20with-MyGo-3B82F6)](https://mygo.run) [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#) [![License](https://img.shields.io/badge/license-MIT-green)](#) [![Tests](https://img.shields.io/badge/tests-go%20test%20.%2F...-success)](#从源码构建)
 
 <img src="testdata/shots/promo.jpg" alt="Paperly：块级活预览，光标处才露出源码" width="880">
 
@@ -15,7 +15,7 @@
 </div>
 
 > [!IMPORTANT]
-> **当前为早期预览版（v0.1.3）**——核心写作体验已经完整：活预览、条目级编辑、表格编辑、数学公式、跨块选区、导出 PDF、文件管理、全文搜索、双平台 `.md` 关联。但细节仍在打磨，路线图上的功能（图片拖拽导入）尚未落地。
+> **当前为早期预览版（v0.1.4）**——核心写作体验已经完整：活预览、条目级编辑、表格编辑、数学公式、跨块选区、导出 PDF、文件管理、全文搜索、双平台 `.md` 关联。但细节仍在打磨，路线图上的功能（图片拖拽导入）尚未落地。
 >
 > 遇到 bug、不顺手的地方，或者想要的功能，欢迎 [提 Issue](https://github.com/jiangwanying/paperly/issues)；想直接动手修，[提 PR](https://github.com/jiangwanying/paperly/pulls) 更受欢迎。
 
@@ -218,7 +218,7 @@ Paperly 走第三条路：**用 Go + [MyGo](https://mygo.run) 写的原生应用
 
 ### Linux
 
-1. 从 [Releases](https://github.com/jiangwanying/paperly/releases) 下载 `paperly_x.y.z_amd64.deb`（x64）或 `paperly_x.y.z_arm64.deb`（arm64），Debian / Ubuntu 上执行 `sudo dpkg -i paperly_0.1.3_amd64.deb`
+1. 从 [Releases](https://github.com/jiangwanying/paperly/releases) 下载 `paperly_x.y.z_amd64.deb`（x64）或 `paperly_x.y.z_arm64.deb`（arm64），Debian / Ubuntu 上执行 `sudo dpkg -i paperly_0.1.4_amd64.deb`
 2. 其他发行版下载 `paperly-x.y.z-linux-amd64.tar.gz`（或 arm64），解压后运行里面的 `install.sh`——装到 `~/.local`，可以自更新；Arch 也能用包里的 `PKGBUILD`
 3. 窗口通过 GTK 3 绘制，桌面发行版一般已自带；Debian / Ubuntu 缺库时装 `libgtk-3-0`
 4. 想自己编译见[从源码构建](#从源码构建)
@@ -236,33 +236,33 @@ paperly 笔记.md
 
 ## 从源码构建
 
-依赖：[Go](https://go.dev) 1.27+ 与 [MyGo](https://github.com/egoist/mygo) UI 工具链（含 `mygo` 命令行）。
+请安装 [Go](https://go.dev) 1.27.3 或更高版本。项目已在 [go.mod](go.mod) 中指定 [MyGo](https://github.com/egoist/mygo) 版本。在项目根目录使用 `go tool mygo`，命令行工具和 UI 库就会使用同一版本。
 
 ```bash
 git clone https://github.com/jiangwanying/paperly.git
 cd paperly
 
-# 跑全部测试（10 组测试文件，覆盖编辑器行为全链路的离屏渲染测试）
+# 运行全部测试，包括离屏渲染测试
 go test ./...
 
 # 本地跑起来：开发模式，改代码自动重载
-mygo dev
+go tool mygo dev
 
 # 或者编译成本机可执行文件，直接运行
 go build -o paperly . && ./paperly
 
 # 打包 macOS app 与 dmg
-mygo build
+go tool mygo build
 
 # 打包 Windows exe 与 NSIS 安装器（需要 makensis）
-mygo build -platform windows/amd64
+go tool mygo build -platform windows/amd64
 
 # 打包 Linux（amd64 / arm64）
-mygo build -platform linux/amd64
-mygo build -platform linux/arm64
+go tool mygo build -platform linux/amd64
+go tool mygo build -platform linux/arm64
 ```
 
-`mygo dev` 会编译并以开发模式打开窗口，改完代码自动重载；`go build` 出来的 `paperly` 是普通可执行文件，双击或在终端里 `./paperly` 都能用。
+`go tool mygo dev` 会编译并以开发模式打开窗口，改完代码自动重载。`go build` 出来的 `paperly` 是普通可执行文件，双击或在终端里 `./paperly` 都能用。
 
 Linux 的产物在 `build/linux-<arch>/`：可执行文件 `paperly`、Debian 包 `paperly_<version>_<arch>.deb`、带 `install.sh` 的 `paperly-<version>-linux-<arch>.tar.gz`，以及给 Arch 的 `PKGBUILD`。Linux 版通过 GTK 3 绘制窗口（运行时加载，桌面发行版一般已自带；Debian/Ubuntu 缺的话装 `libgtk-3-0`）。
 

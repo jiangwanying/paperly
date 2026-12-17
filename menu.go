@@ -169,7 +169,7 @@ func (a *App) languageItems() []*mygo.MenuItem {
 }
 
 // version is the build's, replaced when packaging.
-var version = "0.1.3"
+var version = "0.1.4"
 
 // canFormat reports whether a command that rewrites text has anywhere to
 // write: the block being edited.

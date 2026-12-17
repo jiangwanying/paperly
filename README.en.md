@@ -6,7 +6,7 @@
 
 The block under the caret shows its source; everything else always looks the way it will when you save.
 
-[![Version](https://img.shields.io/badge/version-0.1.3_preview-blue)](#) [![Built with MyGo](https://img.shields.io/badge/built%20with-MyGo-3B82F6)](https://mygo.run) [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#) [![License](https://img.shields.io/badge/license-MIT-green)](#) [![Tests](https://img.shields.io/badge/tests-go%20test%20.%2F...-success)](#build-from-source)
+[![Version](https://img.shields.io/badge/version-0.1.4_preview-blue)](#) [![Built with MyGo](https://img.shields.io/badge/built%20with-MyGo-3B82F6)](https://mygo.run) [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#) [![License](https://img.shields.io/badge/license-MIT-green)](#) [![Tests](https://img.shields.io/badge/tests-go%20test%20.%2F...-success)](#build-from-source)
 
 <img src="testdata/shots/promo.jpg" alt="Paperly: block-level live preview, source only where the caret is" width="880">
 
@@ -15,7 +15,7 @@ The block under the caret shows its source; everything else always looks the way
 </div>
 
 > [!IMPORTANT]
-> **Early preview (v0.1.3)** — the core writing experience is complete: live preview, item-level list editing, table editing, maths, cross-block selections, PDF export, file management, full-text search, and `.md` associations on both platforms. The details are still being polished, and the features on the roadmap (drag-and-drop images) are not here yet.
+> **Early preview (v0.1.4)** — the core writing experience is complete: live preview, item-level list editing, table editing, maths, cross-block selections, PDF export, file management, full-text search, and `.md` associations on both platforms. The details are still being polished, and the features on the roadmap (drag-and-drop images) are not here yet.
 >
 > Found a bug, something that feels off, or a feature you want? [Open an issue](https://github.com/jiangwanying/paperly/issues); a [pull request](https://github.com/jiangwanying/paperly/pulls) is even more welcome.
 
@@ -218,7 +218,7 @@ Download from [Releases](https://github.com/jiangwanying/paperly/releases):
 
 ### Linux
 
-1. Download `paperly_x.y.z_amd64.deb` (x64) or `paperly_x.y.z_arm64.deb` (arm64) from [Releases](https://github.com/jiangwanying/paperly/releases); on Debian / Ubuntu run `sudo dpkg -i paperly_0.1.3_amd64.deb`
+1. Download `paperly_x.y.z_amd64.deb` (x64) or `paperly_x.y.z_arm64.deb` (arm64) from [Releases](https://github.com/jiangwanying/paperly/releases); on Debian / Ubuntu run `sudo dpkg -i paperly_0.1.4_amd64.deb`
 2. Elsewhere, take `paperly-x.y.z-linux-amd64.tar.gz` (or arm64) and run the `install.sh` inside it — it installs into `~/.local` and can update itself; Arch can use the `PKGBUILD` in the same archive
 3. The window is drawn through GTK 3, which desktop distributions usually ship; on Debian / Ubuntu the package is `libgtk-3-0`
 4. To compile it yourself, see [Build from source](#build-from-source)
@@ -236,33 +236,33 @@ paperly notes.md
 
 ## Build from source
 
-You need [Go](https://go.dev) 1.27+ and the [MyGo](https://github.com/egoist/mygo) UI toolchain (which brings the `mygo` command).
+Install [Go](https://go.dev) 1.27.3 or later. Run `go tool mygo` from the project root to use the same [MyGo](https://github.com/egoist/mygo) version for both the CLI and the UI library, as specified in [go.mod](go.mod).
 
 ```bash
 git clone https://github.com/jiangwanying/paperly.git
 cd paperly
 
-# run every test (10 test files, offscreen-rendered end-to-end editor behaviour)
+# run all tests, including offscreen rendering tests
 go test ./...
 
 # run it from source: a development build that reloads as you edit
-mygo dev
+go tool mygo dev
 
 # or build the binary for this machine and run it
 go build -o paperly . && ./paperly
 
 # package the macOS app and dmg
-mygo build
+go tool mygo build
 
 # package the Windows exe and NSIS installer (needs makensis)
-mygo build -platform windows/amd64
+go tool mygo build -platform windows/amd64
 
 # package Linux (amd64 / arm64)
-mygo build -platform linux/amd64
-mygo build -platform linux/arm64
+go tool mygo build -platform linux/amd64
+go tool mygo build -platform linux/arm64
 ```
 
-`mygo dev` compiles the app and opens it in development mode, reloading whenever the code changes; `go build` gives you a plain `paperly` executable you can launch from a terminal or a file manager.
+`go tool mygo dev` opens the app in development mode and reloads it when the code changes. `go build` produces a `paperly` executable you can launch from a terminal or a file manager.
 
 Linux output lands in `build/linux-<arch>/`: the `paperly` executable, a Debian package `paperly_<version>_<arch>.deb`, a `paperly-<version>-linux-<arch>.tar.gz` with an `install.sh`, and a `PKGBUILD` for Arch. The Linux build draws its windows through GTK 3, loaded at runtime — desktop distributions usually have it; on Debian/Ubuntu the package is `libgtk-3-0`.
 

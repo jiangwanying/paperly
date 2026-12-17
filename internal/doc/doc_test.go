@@ -88,6 +88,25 @@ func TestBlocks(t *testing.T) {
 	}
 }
 
+// A formula owns its closing fence, but never the next formula's opening one.
+func TestAdjacentMathBlocks(t *testing.T) {
+	for _, first := range []string{"$$\nx\n$$", "$$x$$", "\\[\nx\n\\]"} {
+		const rest = "\n\n$$\ny\n$$\n"
+		d := New(first + rest)
+		if d.Len() != 2 {
+			t.Fatalf("got %d blocks for %q, want 2", d.Len(), d.Source())
+		}
+		b, _ := d.Block(0)
+		if got := d.Source()[b.Start:b.End]; got != first {
+			t.Errorf("first formula spans %q, want %q", got, first)
+		}
+		d.Replace(b.Span, "$$z$$")
+		if got := d.Source(); got != "$$z$$"+rest {
+			t.Errorf("editing %q changed the next formula: %q", first, got)
+		}
+	}
+}
+
 // Replacing a block keeps the rest of the document, and the blocks after it
 // move.
 func TestReplace(t *testing.T) {

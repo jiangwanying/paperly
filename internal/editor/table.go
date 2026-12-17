@@ -60,7 +60,9 @@ func parseTable(src string) table {
 func splitRow(line string) []string {
 	s := strings.TrimSpace(line)
 	s = strings.TrimPrefix(s, "|")
-	s = strings.TrimSuffix(s, "|")
+	if !strings.HasSuffix(s, `\|`) {
+		s = strings.TrimSuffix(s, "|")
+	}
 	var out []string
 	var cell strings.Builder
 	for i := 0; i < len(s); i++ {

@@ -527,22 +527,19 @@ func (e *Editor) splitAtCaret() {
 	line := e.draft[ls:le]
 	kind, quote, mark, num, marked := listMark(line)
 	if marked {
-		// Return on a line that is nothing but its marker leaves the list
-		// or the quote: the line goes, and a plain paragraph stays. The
-		// parser may hold less of it than the draft does — an empty "2. "
-		// or "> " — so the line comes out of the source whole.
+		// Return on a bare marker leaves the list or quote. The line
+		// offsets are relative to the draft, not the whole document.
 		if strings.TrimSpace(line[len(mark):]) == "" && at >= ls+len(mark) {
+			b, ok := e.doc.Block(e.active)
+			if !ok {
+				return
+			}
 			e.record()
-			b, _ := e.doc.Block(e.active)
-			end := le
-			if b.End > end {
-				end = b.End
-			}
-			cut := ls
+			cut := b.Start + ls
 			if ls > 0 {
-				cut = ls - 1 // the break before the line goes with it
+				cut-- // the break before the line goes with it
 			}
-			e.doc.SetSource(e.doc.Source()[:cut] + e.doc.Source()[end:])
+			e.doc.Replace(doc.Span{Start: cut, End: b.Start + le}, "")
 			e.active, e.pending, e.at, e.draft = -1, true, cut, ""
 			e.resetItem()
 			e.refind()

@@ -38,6 +38,17 @@ func TestTableRoundTrip(t *testing.T) {
 	}
 }
 
+// With no outer border, an escaped final pipe belongs to the last cell.
+func TestTableTrailingEscapedPipe(t *testing.T) {
+	for _, value := range []string{`x\|`, `x\\|`} {
+		tb := parseTable("a | b\n--- | ---\n1 | " + value)
+		tb.rows[1][0] = "2"
+		if got, want := tb.markdown(), "| a | b |\n| --- | --- |\n| 2 | "+value+" |"; got != want {
+			t.Errorf("edited table = %q, want %q", got, want)
+		}
+	}
+}
+
 // What is not a table is left to the text area.
 func TestTableFallback(t *testing.T) {
 	for _, src := range []string{"just words", "| a | b |\n| nope | nope |", "| only |"} {
