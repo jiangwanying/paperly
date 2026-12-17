@@ -6,7 +6,7 @@
 
 光标落在哪里，哪里就露出源码；其余部分始终是你保存后看到的样子。
 
-[![Version](https://img.shields.io/badge/version-0.1.5_preview-blue)](#) [![Built with MyGo](https://img.shields.io/badge/built%20with-MyGo-3B82F6)](https://mygo.run) [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#) [![License](https://img.shields.io/badge/license-MIT-green)](#) [![Tests](https://img.shields.io/badge/tests-go%20test%20.%2F...-success)](#从源码构建)
+[![Version](https://img.shields.io/badge/version-0.2.0_preview-blue)](#) [![Built with MyGo](https://img.shields.io/badge/built%20with-MyGo-3B82F6)](https://mygo.run) [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#) [![License](https://img.shields.io/badge/license-MIT-green)](#) [![Tests](https://img.shields.io/badge/tests-go%20test%20.%2F...-success)](#从源码构建)
 
 <img src="testdata/shots/promo.jpg" alt="Paperly：块级活预览，光标处才露出源码" width="880">
 
@@ -15,7 +15,7 @@
 </div>
 
 > [!IMPORTANT]
-> **v0.1.5 预览版** 集中修复文档保存与异常退出恢复、源码模式与撤销、文件切换、表格内容保留和长文档 PDF 分页。
+> **v0.2.0 预览版** 支持拖选跨段文字后直接输入、删除、剪切或粘贴，并可离线预览 Mermaid 流程图、时序图和状态图。
 >
 > 遇到 bug、不顺手的地方，或者想要的功能，欢迎 [提 Issue](https://github.com/jiangwanying/paperly/issues)；想直接动手修，[提 PR](https://github.com/jiangwanying/paperly/pulls) 更受欢迎。
 
@@ -75,6 +75,9 @@ Paperly 走第三条路：**用 Go + [MyGo](https://mygo.run) 写的原生应用
 
 ### 3. 文件管理
 
+- **快速打开**（macOS 用 `⌘P`，Windows/Linux 用 `Ctrl+P`）按文件名或路径查找最近文档和当前文件夹内的 Markdown 文件。用方向键和回车打开选中项。
+- **文件排序**从侧栏顶部选择，可按名称或修改时间双向排序，并记住上次选择。
+
 - **文档树**：浏览文件夹，新建文件/文件夹（树内行内命名，自动补 `.md`）
 - **重命名**文件时会保留窗口里的草稿和撤销记录。重命名文件夹前，请先处理其中已打开文档的未保存修改、外部冲突或文件删除。
 - **删除**会把文件移到系统回收站。含未保存修改的文件需要先保存。
@@ -82,9 +85,9 @@ Paperly 走第三条路：**用 Go + [MyGo](https://mygo.run) 写的原生应用
 
 ### 4. 全文搜索
 
-侧栏搜索框输入关键字，从文件名过滤升级为**内容搜索**：
+在文件列表或文件树的侧栏搜索框输入关键字，Paperly 会在后台查找匹配的文件名和正文。
 
-- 显示前 40 个匹配文件，每个文件最多列出 3 行，超出时会提示。点击行号旁的结果可以跳转到原文。
+- 每批显示 40 个匹配文件，每个文件先显示 3 行。可以继续加载文件和展开命中行，点击命中行可跳转到原文。
 - 从当前目录向下搜索最多 6 层，忽略隐藏目录和隐藏文件。
 - 正文搜索只读取小于 1 MiB 的 Markdown 文本，较大的文件仍可通过文件名查找。
 
@@ -99,7 +102,16 @@ Paperly 走第三条路：**用 Go + [MyGo](https://mygo.run) 写的原生应用
   - `#标题` → 平滑滚动到本文档对应标题
   - 指向文件夹内其他 `.md` 的相对路径 → 在 Paperly 中打开那篇文档（wiki 式互链）
   - 其他存在的文件 → 交给系统默认程序
-- **图片**：粘贴或插入自动放入文档旁的 `assets/` 目录（文件名空格自动转义）；独立成段的图片可点击放大（暗色灯箱，点击任意处关闭）
+- **图片导入**可以从文件管理器一次拖入多张图片，拖到某段上会在该段之后按顺序插入。导入沿用设置里的图片目录和链接路径，一次撤销可移除整批图片引用。
+- **图片排版**可以右键选择「图片宽度」和「图片对齐」。百分比以正文栏宽度为准，宽度和对齐保存在 Markdown 注释中，重开文件和导出 PDF 都会沿用这个设置。点击独立图片可以放大。
+- **网络图片**支持 HTTP 和 HTTPS 地址。图片不可用时显示替代文字，源链接保留。
+
+### 编辑工具
+
+- 点击表格进入编辑后，工具栏显示当前行列，支持插删行列和设置整列对齐。操作可撤销。
+- 在列表项按 Tab 可将该项及其子项缩进到前一项下方，Shift+Tab 向外移动一级。嵌套空项按回车也会向外移动一级。
+- 输入括号和引号时会补齐另一半，输入已有的右括号时光标会跳过它。选中文字后输入星号、下划线、波浪线或反引号，可包裹 Markdown 标记。粘贴和输入法组合输入保留原文。
+- 编辑代码块时，可以在上方选择语言。选中代码正文后用 Tab / Shift+Tab 调整多行缩进，每级四个空格。回车延续当前缩进，在左括号或冒号后增加一级缩进。
 
 ### 6. 写作细节
 
@@ -112,11 +124,29 @@ Paperly 走第三条路：**用 Go + [MyGo](https://mygo.run) 写的原生应用
 <p align="center">
   <img src="testdata/shots/shot-math-env.png" alt="矩阵、行列式、分段函数与多行对齐" width="700">
 </p>
-- **跨块选区**：按住 `⌥` 拖动，可以从一段中间选到另一段中间，字符级、跨块；`⇧` 点按或 `⇧` + 方向键继续扩展；长文档拖选时自动临时关闭视口裁剪，整篇拖选不中断。选区建好后就不再需要 `⌥`：`⌘A` 全选、`⌘C` 复制为纯文本（段落间以空行分隔）；**右键选区**还可以「复制为 Markdown」——带 `**`、`` ` ``、链接地址等源码标记
+**Mermaid 图表**使用 Go 和 MyGo 离线解析、排版和绘制。点击图表可编辑源码，PDF 导出会保留图表。语法错误或暂未支持的写法会标出文档行号，并保留代码块。
+
+- **流程图**（`flowchart` / `graph`）支持嵌套子图、组内方向、跨组连线、并行连线、中文标签和常用样式指令 `classDef`、`class`、`style`、`linkStyle`。
+- **时序图**（`sequenceDiagram`）支持参与者和别名、请求与返回、自调用、注释，以及可嵌套的 `alt` / `else`、`opt` 和 `loop`。
+- **状态图**（`stateDiagram-v2`）支持初始与终止状态、状态别名、带标签的转换、复合状态和布局方向。
+- ER 图、Gantt 图、流程图的 `click` 指令和其它高级扩展会显示为源码。
+
+````markdown
+```mermaid
+flowchart TD
+    A([开始]) --> B{有改动？}
+    B -->|是| C[保存]
+    B -->|否| D[关闭]
+```
+````
+
+- **任务列表**支持点击预览中的复选框。勾选后会更新 Markdown，可以撤销，再按保存写入文件。
+- **专注模式**（F8）淡化当前编辑块以外的内容。**打字机模式**（F9）在块编辑状态下随光标滚动，两种模式可按窗口独立开关。
+- **跨段编辑**：在预览中拖过多个段落即可选择文字，随后可以输入替换、删除、剪切或粘贴，并用一次撤销还原。右键选区可以「复制为 Markdown」。用「编辑 → 全选文档」（macOS 为 `⇧⌘A`，Windows/Linux 为 `Ctrl+Shift+A`）可把图片、代码块等一并选中。表格单元格内、代码块内等复杂选区可在源码模式编辑。
 - 松开 `⌥` 选区仍在；单击一下收掉选区，再点段落就回到改源码的编辑态
 - **导出 PDF**（`⇧⌘E`）使用 A4 纸张，保留页码和标题书签。超长段落、代码块和表格会跨页，优先在行间分页。整页按图片输出，文字暂时无法选择或搜索。
 - **查找替换**：逐块定位、命中高亮（高亮颜色可自定义）
-- **大纲面板**：列出全文标题结构，点击直达对应位置
+- **大纲面板**列出全文标题结构，点击直达对应位置。使用「段落 → 插入目录」可在正文放入 `[TOC]`，Paperly 会随标题变化更新目录，并随文档导出 PDF。
 - **撤销**：200 步快照，撤销语义在列表条目编辑中也保持正确
 - **状态栏**显示 Markdown 源码字符数和预计阅读时长，计入标记与空白。
 - **保存与恢复**  按 ⌘S 或 Ctrl+S 将当前内容写入文件，在编辑块内也能直接保存。MyGo 定期为未保存的修改写入恢复副本。异常退出后会尝试恢复，最后一次备份之后的输入仍可能丢失。
@@ -154,13 +184,17 @@ Paperly 走第三条路：**用 Go + [MyGo](https://mygo.run) 写的原生应用
 
 ## 快捷键
 
-| 操作 | macOS | Windows |
+在「帮助 → 快捷键」可以查看当前平台的菜单快捷键。
+
+| 操作 | macOS | Windows / Linux |
 | --- | --- | --- |
 | 加粗 | ⌘B | Ctrl+B |
 | 斜体 | ⌘I | Ctrl+I |
-| 行内代码 | Ctrl+` | Ctrl+` |
+| 行内代码 | ⌘E | Ctrl+E |
 | 高亮 | ⌘⇧H | Ctrl+Shift+H |
-| 查找替换 | ⌘F | Ctrl+F |
+| 查找 / 替换 | ⌘F / ⌥⌘F | Ctrl+F / Alt+Ctrl+F |
+| 插入表格 | ⌥⌘T | Alt+Ctrl+T |
+| 专注模式 / 打字机模式 | F8 / F9 | F8 / F9 |
 | 新建窗口 | ⌘N | Ctrl+N |
 | 保存 | ⌘S | Ctrl+S |
 | 撤销 / 重做 | ⌘Z / ⌘⇧Z | Ctrl+Z / Ctrl+Shift+Z |
@@ -183,7 +217,7 @@ Paperly 走第三条路：**用 Go + [MyGo](https://mygo.run) 写的原生应用
 | 全文搜索 | ✅ 命中行直达 | ✅ | ✅ 更强 | ✅ | ✅ 更强 |
 | .md 文件关联 | ✅ 双平台内置 | ✅ | ✅ | ✅ | 手动配置 |
 | 插件生态 | 路线图中 | ❌ | ✅ 海量 | 弱 | ✅ 海量 |
-| 跨块字符级选区 | ✅（⌥+拖动） | ✅ | ✅ | ✅ | ✅ |
+| 跨段选区和编辑 | ✅ | ✅ | ✅ | ✅ | ✅ |
 | 内存占用 | **低（原生）** | 中 | 高 | 高 | 高 |
 | 中文界面 | ✅ 原生 | ✅ | ✅ | 部分 | 语言包 |
 
@@ -196,7 +230,7 @@ Paperly 走第三条路：**用 Go + [MyGo](https://mygo.run) 写的原生应用
 
 **Paperly 的定位**：如果你想要 Typora 的手感、Obsidian 的活预览，但不想为闭源付费、不想背着两百 MB 的 Electron——这是一个单文件、几 MB、数据永远是纯 Markdown 的选择。
 
-**诚实说明 v0.1 的边界**：图片拖拽导入在路线图上；没有插件系统；目前覆盖 macOS（Intel 与 Apple Silicon）、Windows（x64）与 Linux（x64 / arm64）。
+Paperly 支持 macOS（Intel 与 Apple Silicon）、Windows（x64）与 Linux（x64 和 ARM64）。
 
 ---
 
@@ -220,7 +254,7 @@ Paperly 走第三条路：**用 Go + [MyGo](https://mygo.run) 写的原生应用
 
 从 [Releases](https://github.com/jiangwanying/paperly/releases) 选择适合处理器的文件。x64 选 `amd64`，ARM64 选 `arm64`。
 
-- **Debian / Ubuntu** 下载 `.deb`，在下载目录执行 `sudo apt install ./paperly_0.1.5_amd64.deb`。ARM64 用户将文件名中的 `amd64` 换成 `arm64`。
+- **Debian / Ubuntu** 下载 `.deb`，在下载目录执行 `sudo apt install ./paperly_0.2.0_amd64.deb`。ARM64 用户将文件名中的 `amd64` 换成 `arm64`。
 - **其他发行版** 下载 `paperly-x.y.z-linux-amd64.tar.gz` 或对应的 arm64 压缩包。解压到单独的目录，保留其中的配套文件，在该目录运行 `./paperly`。桌面环境需要 GTK 3。
 
 自行编译请参阅[从源码构建](#从源码构建)。
@@ -315,7 +349,7 @@ Linux 构建结果位于 `build/linux-<arch>/`。可执行文件 `paperly`、Deb
 
 - 通过 MyGo 的 `Shell.TrashItem` 移到系统回收站。移动失败会显示错误，文件保留在原处。
 - 重命名单个文件调用 `Document.Rename`。重命名文件夹时，先在新路径成功打开文档，再关闭旧窗口。
-- 目录搜索匹配 `.md` 和 `.markdown`，缓存结果一秒。
+- 目录搜索匹配 `.md` 和 `.markdown`。查询变化时取消上一轮扫描。
 - 文件关联：macOS 由打包器把配置写入 `Info.plist`，Windows 写入注册表；运行时注册系统"打开文件"事件，双击 `.md` / 拖到 Dock / 命令行路径都会开新窗口
 
 ### 与 UI 框架协作的工程细节
@@ -336,11 +370,12 @@ Linux 构建结果位于 `build/linux-<arch>/`。可执行文件 `paperly`、Deb
 ## 路线图
 
 - [x] 表格编辑（网格化单元格编辑）
-- [x] 跨块字符级选区（⌥ + 拖动，跨段落字符级选中、⌘C 复制）
+- [x] 跨段选区和编辑（拖选、输入替换、剪切、粘贴）
 - [x] 数学公式（行内 `$…$` 与块级 `$$ … $$`，原生排版，无 WebView / MathJax）
 - [x] 矩阵、行列式、`cases` 分段函数、`aligned` / `align` 多行对齐
+- [x] 原生 Mermaid 流程图、时序图和状态图，支持 PDF 导出
 - [ ] AMS 冷门环境（`tikzcd`、`alignat` 等）
-- [ ] 图片拖拽导入、缩放与对齐语法
+- [x] 图片批量拖拽导入、宽度与对齐设置、网络图片预览
 - [x] 导出 PDF（A4，所见即所得：整页按屏幕渲染装入 PDF，含页码与标题书签；文字暂不可选——真文本排版在路线图上）
 - [x] 大文档性能优化（视口裁剪：只布局可见块，600 块的文档从 13 ms/帧降到 1.4 ms/帧）
 

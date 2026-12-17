@@ -26,16 +26,13 @@ func (e *Editor) blockMenu(c *ui.Context, m *ui.Menu, i int) {
 	if i >= 0 {
 		e.lastBlock = i
 	}
-	// Nothing is selected while the page is read, so these are dim, as
-	// Typora's are.
-	m.Item(locales.Cut()).Disabled(true)
-	m.Item(locales.Copy()).Disabled(true)
 	if m.Item(locales.Paste()).Chosen() {
 		if text := strings.TrimSpace(c.Services().ReadClipboard()); text != "" {
 			e.insertAt(e.menuAt(i), text)
 		}
 	}
 	e.menuBody(c, m, i)
+	e.imageLayoutMenu(m, i)
 	// The delete of the block is first-level too: a picture right-clicked
 	// is asked to go away here, not two menus deep.
 	m.Separator()
@@ -58,8 +55,6 @@ func (e *Editor) menuBody(c *ui.Context, m *ui.Menu, i int) {
 		if s.Item(locales.CopyAsMarkdown()).Chosen() {
 			e.copyBlock(c, i)
 		}
-		s.Item(locales.CopyAsHtml()).Disabled(true)
-		s.Item(locales.PasteAsPlain()).Disabled(true)
 	})
 	m.Separator()
 
@@ -71,8 +66,6 @@ func (e *Editor) menuBody(c *ui.Context, m *ui.Menu, i int) {
 	if m.Item(locales.RevealInSidebar()).Chosen() {
 		e.revealInSidebar(i)
 	}
-	m.Separator()
-	m.Item(locales.AutoFill()).Disabled(true)
 }
 
 // canvasMenu is the menu of the empty room around the text: no paragraph
@@ -89,8 +82,6 @@ func (e *Editor) canvasMenu(c *ui.Context, m *ui.Menu, at int) {
 	}
 	m.Separator()
 	m.Submenu(locales.Insert(), func(s *ui.Menu) { e.insertItems(s, -1, at) })
-	m.Separator()
-	m.Item(locales.AutoFill()).Disabled(true)
 }
 
 // paragraphItems are the commands of one paragraph, as Typora's 段落 menu
@@ -110,7 +101,9 @@ func (e *Editor) paragraphItems(s *ui.Menu, i int) {
 		e.applyTo(i, doc.DemoteHeading)
 	}
 	s.Separator()
-	s.Item(locales.Table()).Disabled(true)
+	if s.Item(locales.Table()).Chosen() {
+		e.insertTable(e.menuAt(i))
+	}
 	if s.Item(locales.CodeBlock()).Chosen() {
 		e.applyTo(i, doc.ToggleCode)
 	}
@@ -195,7 +188,10 @@ func (e *Editor) insertItems(s *ui.Menu, i, at int) {
 		e.chooseImage(i, at)
 	}
 	if s.Item(locales.InsertTable()).Chosen() {
-		e.insertAt(at, locales.InsertTableTemplate())
+		e.insertTable(at)
+	}
+	if s.Item(locales.InsertToc()).Chosen() {
+		e.insertAt(at, tocMarker)
 	}
 	if s.Item(locales.MathBlock()).Chosen() {
 		e.insertFormula(at)

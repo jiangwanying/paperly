@@ -33,7 +33,8 @@ type Settings struct {
 	// ShowStatusBar tells whether the word count shows under the page.
 	ShowStatusBar *bool `json:"showStatusBar"`
 	// Folder is the folder the file panel shows, when one was opened.
-	Folder string `json:"folder"`
+	Folder   string `json:"folder"`
+	FileSort string `json:"fileSort,omitempty"`
 
 	// OpenInNewWindow opens a file in a window of its own, as 文件 → 打开
 	// does, rather than in the window the click came from.

@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/markdown"
 
 	"paperly/internal/doc"
 	"paperly/locales"
@@ -162,7 +161,7 @@ func (e *Editor) setLine(n int, text string) {
 		// The text lost its room to the Backspace: the room comes back,
 		// and the caret, which the deleted character held, goes to the
 		// line's first letter, where the next Backspace joins the item.
-		text = t + " "
+		text = leadingSpace(text) + t + " "
 		if n == e.itemLine {
 			e.itemCaret = 0
 		}
@@ -270,8 +269,13 @@ func (e *Editor) editItems(c *ui.Context, t *ui.Theme) {
 				e.editItem(c, t)
 				continue
 			}
-			ui.Column(c.Key("it-" + fmt.Sprint(n))).OnClick(func() { e.focusItem(n, true) }).Children(func() {
-				markdown.View(c, readableSrc(line), &e.md)
+			item := ui.Column(c.Key("it-"+fmt.Sprint(n))).Padding(0, 0, 0, float32(indentWidth(line))*e.sh.Size*0.5).OnClick(func() { e.focusItem(n, true) })
+			if e.focusMode {
+				item.Opacity(0.45)
+			}
+			item.Children(func() {
+				at := doc.ByteOffset(e.draft, e.lineStartRune(n))
+				e.taskView(c, readableSrc(itemPreview(line)), line, e.blockStart()+at)
 			})
 		}
 	})
@@ -280,7 +284,7 @@ func (e *Editor) editItems(c *ui.Context, t *ui.Theme) {
 // editItem is the input of the item being written: its source, with the
 // marks faint, and the keys that move along the list around it.
 func (e *Editor) editItem(c *ui.Context, t *ui.Theme) {
-	ta := ui.TextAreaBase(c.Key("item"), &e.lineDraft).Lines(1, 40).Padding(0, 0).AutoFocus()
+	ta := ui.TextAreaBase(c.Key("item"), &e.lineDraft).Lines(1, e.editLineLimit()).Padding(0, 0).AutoFocus()
 	ta.Label(locales.EditArea())
 	ta.Border(0, ui.Color{})
 	ta.Background(ui.Color{})
@@ -296,17 +300,25 @@ func (e *Editor) editItem(c *ui.Context, t *ui.Theme) {
 	ranges := e.ranges(e.lineDraft, 0, t.TextMuted, t.Text, t.Background)
 	ranges = append(ranges, e.findRanges(e.lineDraft, e.lineBase(), e.highlightColor(), e.highlightColor())...)
 	ta.TextRanges(ranges...)
+	_, head := ta.TextAnchorCaret()
 	if e.itemCaret >= 0 {
 		// The input applies this caret in its own time; the mirror takes
 		// the value now, so that a key in the next frames reads the caret
 		// that was asked for, not the one it had.
 		ta.SetTextSelection(e.itemCaret, e.itemCaret)
 		e.selA, e.selB = e.itemCaret, e.itemCaret
+		head = e.itemCaret
 		e.itemCaret = -1
 	}
+	e.queuedSelection(ta, e.lineStartRune(e.itemLine))
+	bindPairs(ta, &e.lineDraft, &e.itemPairs, false)
+	e.followCaret(c, ta, e.itemLine, -1, head, e.lineDraft)
 	ta.OnChange(func() { e.setLine(e.itemLine, e.lineDraft) })
 	e.selA, e.selB = ta.TextSelection()
 	ta.OnTextKey(func(k ui.TextKey) bool {
+		if e.indentKey(k) || e.listReturnKey(k) {
+			return true
+		}
 		switch k.Key {
 		case ui.KeyEscape:
 			e.Commit()

@@ -2,14 +2,13 @@ package editor
 
 import (
 	"os"
-	"paperly/locales"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/markdown/parser"
+
+	"paperly/locales"
 )
 
 // fileItem is one Markdown file of the folder the document is in.
@@ -45,6 +44,9 @@ func (e *Editor) sidebar(c *ui.Context, t *ui.Theme) {
 					ui.Row(c).Grow(1).Justify(ui.Center).Children(func() {
 						ui.Text(c, title).FontSize(e.sideSize(-1)).TextColor(t.TextMuted)
 					})
+					if e.sh.Side != SideOutline && e.folder() != "" {
+						e.fileSortButton(c, t)
+					}
 					e.searchButton(c, t)
 				}
 			})
@@ -52,15 +54,13 @@ func (e *Editor) sidebar(c *ui.Context, t *ui.Theme) {
 				// Typora pads the outline 3px 18px, and its rows bleed to
 				// the panel's edges.
 				ui.Column(c).Padding(3, 0).Children(func() {
-					switch e.sh.Side {
-					case SideOutline:
+					switch {
+					case e.sh.Side == SideOutline:
 						e.outline(c, t)
-					case SideTree:
-						if e.filter != "" {
-							e.searchResults(c, t)
-						} else {
-							e.tree(c, t)
-						}
+					case strings.TrimSpace(e.filter) != "":
+						e.searchResults(c, t)
+					case e.sh.Side == SideTree:
+						e.tree(c, t)
 					default:
 						e.fileList(c, t)
 					}
@@ -106,10 +106,7 @@ func (e *Editor) searchButton(c *ui.Context, t *ui.Theme) {
 // filterBar replaces the bar while the panel is searched: back, then the
 // field that filters what shows.
 func (e *Editor) filterBar(c *ui.Context, t *ui.Theme) {
-	e.iconButton(c, t, iconBack, func() {
-		e.filtering = false
-		e.filter = ""
-	})
+	e.iconButton(c, t, iconBack, e.closeSideSearch)
 	in := ui.TextInput(c.Key("filter"), &e.filter).AutoFocus()
 	in.Background(ui.Color{})
 	in.Border(0, ui.Color{})
@@ -117,7 +114,24 @@ func (e *Editor) filterBar(c *ui.Context, t *ui.Theme) {
 	in.FontSize(e.sideSize(-2))
 	in.Grow(1)
 	in.Padding(0, 4)
-	_ = t
+	if e.sh.Side != SideOutline {
+		in.Placeholder(locales.SearchFiles()).Label(locales.SearchFiles())
+	} else {
+		in.Placeholder(locales.Outline()).Label(locales.Outline())
+	}
+	in.OnTextKey(func(k ui.TextKey) bool {
+		if k.Key == ui.KeyEscape {
+			e.closeSideSearch()
+			return true
+		}
+		return false
+	})
+}
+
+func (e *Editor) closeSideSearch() {
+	e.filtering = false
+	e.filter = ""
+	e.search.reset()
 }
 
 // matches reports whether s holds what the panel is filtered by.
@@ -197,7 +211,7 @@ func (e *Editor) outlineNodes(c *ui.Context, t *ui.Theme, nodes []*outlineNode, 
 				} else {
 					ui.Box(c).Width(18)
 				}
-				el := ui.Text(c, n.text).FontSize(e.sideSize(0))
+				el := ui.Text(c, n.text).FontSize(e.sideSize(0)).Grow(1).MinWidth(0).MaxLines(2).Ellipsis("…")
 				switch {
 				case e.filter != "" && e.matches(n.text):
 					el.TextColor(t.Text).Bold()
@@ -218,11 +232,8 @@ func (e *Editor) outlineNodes(c *ui.Context, t *ui.Theme, nodes []*outlineNode, 
 // outline shows them.
 func (e *Editor) outlineTree() []*outlineNode {
 	var roots, stack []*outlineNode
-	for i, b := range e.doc.Blocks() {
-		if b.Kind != parser.Heading {
-			continue
-		}
-		n := &outlineNode{block: i, level: b.Level, text: headingText(e.doc.Source()[b.Start:b.End])}
+	for _, heading := range e.documentHeadings() {
+		n := &outlineNode{block: heading.block, level: heading.level, text: heading.text}
 		for len(stack) > 0 && stack[len(stack)-1].level >= n.level {
 			stack = stack[:len(stack)-1]
 		}
@@ -241,16 +252,13 @@ func (e *Editor) outlineTree() []*outlineNode {
 // one the outline marks while the document is read.
 func (e *Editor) currentHeading() int {
 	cur := -1
-	for i, b := range e.doc.Blocks() {
-		if b.Kind != parser.Heading {
-			continue
-		}
-		top, ok := e.tops[i]
+	for _, heading := range e.documentHeadings() {
+		top, ok := e.tops[heading.block]
 		if !ok {
 			continue
 		}
 		if top <= e.scroll.Y+40 {
-			cur = i
+			cur = heading.block
 			continue
 		}
 		break
@@ -359,7 +367,7 @@ func (e *Editor) treeRows(dir string) []treeRow {
 }
 
 func (e *Editor) walk(dir string, depth int) []treeRow {
-	if depth > 6 {
+	if depth > folderDepth {
 		return nil
 	}
 	ents, err := os.ReadDir(dir)
@@ -377,13 +385,22 @@ func (e *Editor) walk(dir string, depth int) []treeRow {
 			dirs = append(dirs, fileItem{name: name, path: path})
 			continue
 		}
-		switch strings.ToLower(filepath.Ext(name)) {
-		case ".md", ".markdown":
-			files = append(files, fileItem{name: name, path: path})
+		if markdownName(name) {
+			item := fileItem{name: name, path: path}
+			if e.sh.FileSort == SortNewest || e.sh.FileSort == SortOldest {
+				if info, err := ent.Info(); err == nil {
+					item.mod = info.ModTime()
+				}
+			}
+			files = append(files, item)
 		}
 	}
-	sort.Slice(dirs, func(i, j int) bool { return dirs[i].name < dirs[j].name })
-	sort.Slice(files, func(i, j int) bool { return files[i].name < files[j].name })
+	dirOrder := e.sh.FileSort
+	if dirOrder == SortNewest || dirOrder == SortOldest {
+		dirOrder = SortName
+	}
+	sortFiles(dirs, dirOrder)
+	sortFiles(files, e.sh.FileSort)
 
 	var rows []treeRow
 	for _, d := range dirs {
@@ -404,13 +421,8 @@ func (e *Editor) walk(dir string, depth int) []treeRow {
 // first line of it.
 func (e *Editor) fileList(c *ui.Context, t *ui.Theme) {
 	files := e.folderFiles()
-	shown := 0
 	current := e.path()
 	for _, f := range files {
-		if e.filter != "" && !e.matches(f.name) {
-			continue
-		}
-		shown++
 		f := f
 		on := f.path == current
 		row := ui.Column(c).Padding(6, 18)
@@ -446,8 +458,8 @@ func (e *Editor) fileList(c *ui.Context, t *ui.Theme) {
 			}
 		})
 	}
-	if shown == 0 {
-		if e.folder() == "" && e.filter == "" {
+	if len(files) == 0 {
+		if e.folder() == "" {
 			// No folder and no file: the panel offers to open one, as
 			// Typora's empty panel does.
 			row := ui.Row(c).Padding(8, 18).Gap(8).AlignItems(ui.Center).Radius(5)
@@ -465,11 +477,7 @@ func (e *Editor) fileList(c *ui.Context, t *ui.Theme) {
 				FontSize(e.sideSize(-3)).TextColor(t.TextMuted).Padding(4, 30)
 			return
 		}
-		msg := locales.NoMarkdownFiles()
-		if e.filter != "" {
-			msg = locales.NoMatchingFiles()
-		}
-		ui.Text(c, msg).FontSize(e.sideSize(-3)).TextColor(t.TextMuted).Padding(6, 18)
+		ui.Text(c, locales.NoMarkdownFiles()).FontSize(e.sideSize(-3)).TextColor(t.TextMuted).Padding(6, 18)
 	}
 }
 
@@ -478,11 +486,15 @@ func (e *Editor) fileList(c *ui.Context, t *ui.Theme) {
 // app shows up without reopening the window.
 func (e *Editor) folderFiles() []fileItem {
 	dir := e.folder()
-	if dir == e.filesDir && time.Since(e.filesAt) < time.Second {
-		return e.files
+	if dir != e.filesDir || time.Since(e.filesAt) >= time.Second {
+		e.filesDir, e.filesAt = dir, time.Now()
+		e.files = readMarkdown(dir)
+		e.filesOrder = SortName
 	}
-	e.filesDir, e.filesAt = dir, time.Now()
-	e.files = readMarkdown(dir)
+	if e.filesOrder != e.sh.FileSort {
+		sortFiles(e.files, e.sh.FileSort)
+		e.filesOrder = e.sh.FileSort
+	}
 	return e.files
 }
 
@@ -517,35 +529,20 @@ func readMarkdown(dir string) []fileItem {
 		return files
 	}
 	for _, ent := range ents {
-		if ent.IsDir() || strings.HasPrefix(ent.Name(), ".") {
+		if ent.IsDir() || strings.HasPrefix(ent.Name(), ".") || !markdownName(ent.Name()) {
 			continue
 		}
-		switch strings.ToLower(filepath.Ext(ent.Name())) {
-		case ".md", ".markdown":
-			it := fileItem{name: ent.Name(), path: filepath.Join(dir, ent.Name())}
-			if info, err := ent.Info(); err == nil {
-				it.mod = info.ModTime()
-			}
-			it.line = firstLine(it.path)
-			files = append(files, it)
+		item := fileItem{name: ent.Name(), path: filepath.Join(dir, ent.Name())}
+		info, err := os.Stat(item.path)
+		if err != nil || !info.Mode().IsRegular() {
+			continue
 		}
+		item.mod = info.ModTime()
+		item.line = firstLine(item.path)
+		files = append(files, item)
 	}
-	sort.Slice(files, func(i, j int) bool { return files[i].name < files[j].name })
+	sortFiles(files, SortName)
 	return files
-}
-
-// headingText is what a heading says, without its markers.
-func headingText(src string) string {
-	line := src
-	if i := strings.IndexByte(line, '\n'); i >= 0 {
-		line = line[:i]
-	}
-	line = strings.TrimLeft(line, " \t")
-	i := 0
-	for i < len(line) && line[i] == '#' {
-		i++
-	}
-	return strings.TrimSpace(line[i:])
 }
 
 // firstLine is the first line of a file, its markers cut away and its tail

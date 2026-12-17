@@ -23,6 +23,7 @@ type App struct {
 	saver  *saver
 
 	findWell    ui.Color              // the search color the settings' well shows, whole
+	shortcuts   *mygo.Window          // the keyboard shortcuts window
 	prefs       *mygo.Window          // the preferences window, while it is open
 	about       *mygo.Window          // the about panel, while it is open
 	switching   map[*mygo.Window]bool // UI thread, one switch per window
@@ -48,6 +49,8 @@ func NewApp(set *Settings, settingsPath string) *App {
 	sh.Measure = set.Measure
 	sh.ShowStatusBar = set.ShowStatusBar == nil || *set.ShowStatusBar
 	sh.Folder = set.Folder
+	sh.FileSort = editor.FileSort(set.FileSort)
+	sh.RecentDocuments = mygo.App.RecentDocuments
 	sh.WrapCode = set.WrapCode
 	sh.Math = set.Math == nil || *set.Math
 	sh.ImageDir = set.ImageDir
@@ -91,6 +94,10 @@ func NewApp(set *Settings, settingsPath string) *App {
 		a.set.Folder = sh.Folder
 		a.saver.touch()
 	}
+	sh.OnFileSortChange = func() {
+		a.set.FileSort = string(sh.FileSort)
+		a.saver.touch()
+	}
 	// The panel is a setting: opening or closing it is remembered at once.
 	sh.OnSideChange = func() {
 		switch sh.Side {
@@ -119,6 +126,10 @@ func NewApp(set *Settings, settingsPath string) *App {
 // and the settings window's title while it is open.
 func (a *App) rebuildNative() {
 	mygo.App.SetMenu(a.menu())
+	if a.shortcuts != nil && !a.shortcuts.IsDestroyed() {
+		a.shortcuts.SetTitle(locales.Shortcuts())
+		a.shortcuts.Invalidate()
+	}
 	if a.prefs != nil && !a.prefs.IsDestroyed() {
 		a.prefs.SetTitle(locales.Settings())
 	}

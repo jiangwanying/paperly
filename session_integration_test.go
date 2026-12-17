@@ -272,3 +272,55 @@ func TestExternalEditAndSaveBoundary(t *testing.T) {
 		t.Fatalf("unsaved changes overwritten during conflict: %q, %q, %+v", d.Content(), text, d.State())
 	}
 }
+
+func TestTaskToggleSavesOnDisk(t *testing.T) {
+	if nativeApp == nil {
+		runNativeTest(t, t.TempDir(), "writing")
+		return
+	}
+	const src = "# Tasks\r\n\r\n- [ ] Send draft\r\n"
+	const edited = "# Tasks\r\n\r\n- [x] Send draft\r\n"
+	path := filepath.Join(t.TempDir(), "tasks.md")
+	if err := os.WriteFile(path, []byte(src), 0600); err != nil {
+		t.Fatal(err)
+	}
+	d, err := nativeApp.docs.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ed := nativeApp.Editor(d.Window())
+	var found bool
+	mygo.RunOnMain(func() {
+		tt := ui.NewTester(ed.View, 800, 500)
+		tt.Frame()
+		tt.Frame()
+		for _, control := range tt.AccessAll() {
+			if control.Role == ui.RoleCheckBox && control.Name == "Send draft" {
+				r := control.Bounds
+				tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+				tt.Frame()
+				found = true
+				break
+			}
+		}
+	})
+	if !found || d.Content() != edited || !d.IsEdited() {
+		t.Fatalf("checkbox failed to edit the document: %q", d.Content())
+	}
+	mygo.RunOnMain(ed.Undo)
+	if d.IsEdited() || d.Content() != src {
+		t.Fatal("undo did not return to the saved document")
+	}
+	mygo.RunOnMain(ed.Redo)
+	if err := d.Save(); err != nil {
+		t.Fatal(err)
+	}
+	d.Window().Destroy()
+	reopened, err := nativeApp.docs.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reopened.Content() != edited || reopened.IsEdited() {
+		t.Fatalf("reopened %q, edited %v", reopened.Content(), reopened.IsEdited())
+	}
+}

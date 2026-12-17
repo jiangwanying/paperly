@@ -514,6 +514,16 @@ func (msgs Messages) About() string {
 	return Catalog.Format(msgs.locale, "about", nil)
 }
 
+// LeaveBlock says "结束当前块编辑"
+// in the language the app shows.
+func LeaveBlock() string { return In(i18n.Locale()).LeaveBlock() }
+
+// LeaveBlock says "结束当前块编辑"
+// in the language of msgs.
+func (msgs Messages) LeaveBlock() string {
+	return Catalog.Format(msgs.locale, "leave_block", nil)
+}
+
 // Shortcuts says "快捷键"
 // in the language the app shows.
 func Shortcuts() string { return In(i18n.Locale()).Shortcuts() }
@@ -724,6 +734,96 @@ func (msgs Messages) MathBlock() string {
 	return Catalog.Format(msgs.locale, "math_block", nil)
 }
 
+// TableRows says "行"
+// in the language the app shows.
+func TableRows() string { return In(i18n.Locale()).TableRows() }
+
+// TableRows says "行"
+// in the language of msgs.
+func (msgs Messages) TableRows() string {
+	return Catalog.Format(msgs.locale, "table_rows", nil)
+}
+
+// TableColumns says "列"
+// in the language the app shows.
+func TableColumns() string { return In(i18n.Locale()).TableColumns() }
+
+// TableColumns says "列"
+// in the language of msgs.
+func (msgs Messages) TableColumns() string {
+	return Catalog.Format(msgs.locale, "table_columns", nil)
+}
+
+// TableAlignLeft says "列左对齐"
+// in the language the app shows.
+func TableAlignLeft() string { return In(i18n.Locale()).TableAlignLeft() }
+
+// TableAlignLeft says "列左对齐"
+// in the language of msgs.
+func (msgs Messages) TableAlignLeft() string {
+	return Catalog.Format(msgs.locale, "table_align_left", nil)
+}
+
+// TableAlignCenter says "列居中"
+// in the language the app shows.
+func TableAlignCenter() string { return In(i18n.Locale()).TableAlignCenter() }
+
+// TableAlignCenter says "列居中"
+// in the language of msgs.
+func (msgs Messages) TableAlignCenter() string {
+	return Catalog.Format(msgs.locale, "table_align_center", nil)
+}
+
+// TableAlignRight says "列右对齐"
+// in the language the app shows.
+func TableAlignRight() string { return In(i18n.Locale()).TableAlignRight() }
+
+// TableAlignRight says "列右对齐"
+// in the language of msgs.
+func (msgs Messages) TableAlignRight() string {
+	return Catalog.Format(msgs.locale, "table_align_right", nil)
+}
+
+// TableCellPosition says "第 {row} 行，第 {col} 列"
+// in the language the app shows.
+func TableCellPosition(row int, col int) string { return In(i18n.Locale()).TableCellPosition(row, col) }
+
+// TableCellPosition says "第 {row} 行，第 {col} 列"
+// in the language of msgs.
+func (msgs Messages) TableCellPosition(row int, col int) string {
+	return Catalog.Format(msgs.locale, "table_cell_position", map[string]any{"row": row, "col": col})
+}
+
+// CodeLanguage says "代码语言"
+// in the language the app shows.
+func CodeLanguage() string { return In(i18n.Locale()).CodeLanguage() }
+
+// CodeLanguage says "代码语言"
+// in the language of msgs.
+func (msgs Messages) CodeLanguage() string {
+	return Catalog.Format(msgs.locale, "code_language", nil)
+}
+
+// CodePlainText says "纯文本"
+// in the language the app shows.
+func CodePlainText() string { return In(i18n.Locale()).CodePlainText() }
+
+// CodePlainText says "纯文本"
+// in the language of msgs.
+func (msgs Messages) CodePlainText() string {
+	return Catalog.Format(msgs.locale, "code_plain_text", nil)
+}
+
+// CodeIndentHint says "Tab 缩进 · Shift+Tab 取消缩进"
+// in the language the app shows.
+func CodeIndentHint() string { return In(i18n.Locale()).CodeIndentHint() }
+
+// CodeIndentHint says "Tab 缩进 · Shift+Tab 取消缩进"
+// in the language of msgs.
+func (msgs Messages) CodeIndentHint() string {
+	return Catalog.Format(msgs.locale, "code_indent_hint", nil)
+}
+
 // InsertTable says "插入表格"
 // in the language the app shows.
 func InsertTable() string { return In(i18n.Locale()).InsertTable() }
@@ -782,6 +882,16 @@ func ReplaceAll() string { return In(i18n.Locale()).ReplaceAll() }
 // in the language of msgs.
 func (msgs Messages) ReplaceAll() string {
 	return Catalog.Format(msgs.locale, "replace_all", nil)
+}
+
+// MermaidFlowchart says "Mermaid 流程图"
+// in the language the app shows.
+func MermaidFlowchart() string { return In(i18n.Locale()).MermaidFlowchart() }
+
+// MermaidFlowchart says "Mermaid 流程图"
+// in the language of msgs.
+func (msgs Messages) MermaidFlowchart() string {
+	return Catalog.Format(msgs.locale, "mermaid_flowchart", nil)
 }
 
 // StatusChars says "源码 {n} 个字符"
@@ -1104,6 +1214,96 @@ func (msgs Messages) ImageWhen() string {
 	return Catalog.Format(msgs.locale, "image_when", nil)
 }
 
+// ImageImportChanged says "导入过程中，文档内容或位置发生变化。请重新拖入图片。"
+// in the language the app shows.
+func ImageImportChanged() string { return In(i18n.Locale()).ImageImportChanged() }
+
+// ImageImportChanged says "导入过程中，文档内容或位置发生变化。请重新拖入图片。"
+// in the language of msgs.
+func (msgs Messages) ImageImportChanged() string {
+	return Catalog.Format(msgs.locale, "image_import_changed", nil)
+}
+
+// ImageSize says "图片宽度"
+// in the language the app shows.
+func ImageSize() string { return In(i18n.Locale()).ImageSize() }
+
+// ImageSize says "图片宽度"
+// in the language of msgs.
+func (msgs Messages) ImageSize() string {
+	return Catalog.Format(msgs.locale, "image_size", nil)
+}
+
+// ImageNaturalWidth says "原始大小"
+// in the language the app shows.
+func ImageNaturalWidth() string { return In(i18n.Locale()).ImageNaturalWidth() }
+
+// ImageNaturalWidth says "原始大小"
+// in the language of msgs.
+func (msgs Messages) ImageNaturalWidth() string {
+	return Catalog.Format(msgs.locale, "image_natural_width", nil)
+}
+
+// ImageAlignment says "图片对齐"
+// in the language the app shows.
+func ImageAlignment() string { return In(i18n.Locale()).ImageAlignment() }
+
+// ImageAlignment says "图片对齐"
+// in the language of msgs.
+func (msgs Messages) ImageAlignment() string {
+	return Catalog.Format(msgs.locale, "image_alignment", nil)
+}
+
+// ImageAlignLeft says "左对齐"
+// in the language the app shows.
+func ImageAlignLeft() string { return In(i18n.Locale()).ImageAlignLeft() }
+
+// ImageAlignLeft says "左对齐"
+// in the language of msgs.
+func (msgs Messages) ImageAlignLeft() string {
+	return Catalog.Format(msgs.locale, "image_align_left", nil)
+}
+
+// ImageAlignCenter says "居中"
+// in the language the app shows.
+func ImageAlignCenter() string { return In(i18n.Locale()).ImageAlignCenter() }
+
+// ImageAlignCenter says "居中"
+// in the language of msgs.
+func (msgs Messages) ImageAlignCenter() string {
+	return Catalog.Format(msgs.locale, "image_align_center", nil)
+}
+
+// ImageAlignRight says "右对齐"
+// in the language the app shows.
+func ImageAlignRight() string { return In(i18n.Locale()).ImageAlignRight() }
+
+// ImageAlignRight says "右对齐"
+// in the language of msgs.
+func (msgs Messages) ImageAlignRight() string {
+	return Catalog.Format(msgs.locale, "image_align_right", nil)
+}
+
+// ImageEditSource says "编辑图片源码"
+// in the language the app shows.
+func ImageEditSource() string { return In(i18n.Locale()).ImageEditSource() }
+
+// ImageEditSource says "编辑图片源码"
+// in the language of msgs.
+func (msgs Messages) ImageEditSource() string {
+	return Catalog.Format(msgs.locale, "image_edit_source", nil)
+}
+
+// ImageUnavailable says "图片无法显示"
+// in the language the app shows.
+func ImageUnavailable() string { return In(i18n.Locale()).ImageUnavailable() }
+
+// ImageUnavailable says "图片无法显示"
+// in the language of msgs.
+func (msgs Messages) ImageUnavailable() string {
+	return Catalog.Format(msgs.locale, "image_unavailable", nil)
+}
+
 // ImageLocation says "图片位置"
 // in the language the app shows.
 func ImageLocation() string { return In(i18n.Locale()).ImageLocation() }
@@ -1184,11 +1384,11 @@ func (msgs Messages) WrapCode() string {
 	return Catalog.Format(msgs.locale, "wrap_code", nil)
 }
 
-// NoteMarkdown says "图表（Mermaid）尚未实现，它的设置等做了再加。"
+// NoteMarkdown says "Mermaid 流程图、时序图和状态图可在预览和 PDF 中离线绘制。"
 // in the language the app shows.
 func NoteMarkdown() string { return In(i18n.Locale()).NoteMarkdown() }
 
-// NoteMarkdown says "图表（Mermaid）尚未实现，它的设置等做了再加。"
+// NoteMarkdown says "Mermaid 流程图、时序图和状态图可在预览和 PDF 中离线绘制。"
 // in the language of msgs.
 func (msgs Messages) NoteMarkdown() string {
 	return Catalog.Format(msgs.locale, "note_markdown", nil)
@@ -1624,26 +1824,6 @@ func (msgs Messages) RenameBlocked() string {
 	return Catalog.Format(msgs.locale, "rename_blocked", nil)
 }
 
-// SearchFilesLimited says "仅显示前 {n} 个文件"
-// in the language the app shows.
-func SearchFilesLimited(n int) string { return In(i18n.Locale()).SearchFilesLimited(n) }
-
-// SearchFilesLimited says "仅显示前 {n} 个文件"
-// in the language of msgs.
-func (msgs Messages) SearchFilesLimited(n int) string {
-	return Catalog.Format(msgs.locale, "search_files_limited", map[string]any{"n": n})
-}
-
-// SearchLinesLimited says "仅显示前 {n} 行匹配结果"
-// in the language the app shows.
-func SearchLinesLimited(n int) string { return In(i18n.Locale()).SearchLinesLimited(n) }
-
-// SearchLinesLimited says "仅显示前 {n} 行匹配结果"
-// in the language of msgs.
-func (msgs Messages) SearchLinesLimited(n int) string {
-	return Catalog.Format(msgs.locale, "search_lines_limited", map[string]any{"n": n})
-}
-
 // OpFailed says "操作没有完成"
 // in the language the app shows.
 func OpFailed() string { return In(i18n.Locale()).OpFailed() }
@@ -1904,4 +2084,234 @@ func MathRenderOn() string { return In(i18n.Locale()).MathRenderOn() }
 // in the language of msgs.
 func (msgs Messages) MathRenderOn() string {
 	return Catalog.Format(msgs.locale, "math_render_on", nil)
+}
+
+// QuickOpen says "快速打开"
+// in the language the app shows.
+func QuickOpen() string { return In(i18n.Locale()).QuickOpen() }
+
+// QuickOpen says "快速打开"
+// in the language of msgs.
+func (msgs Messages) QuickOpen() string {
+	return Catalog.Format(msgs.locale, "quick_open", nil)
+}
+
+// QuickOpenHint says "输入文件名或路径"
+// in the language the app shows.
+func QuickOpenHint() string { return In(i18n.Locale()).QuickOpenHint() }
+
+// QuickOpenHint says "输入文件名或路径"
+// in the language of msgs.
+func (msgs Messages) QuickOpenHint() string {
+	return Catalog.Format(msgs.locale, "quick_open_hint", nil)
+}
+
+// QuickOpenNarrow says "输入更多文字可缩小结果范围"
+// in the language the app shows.
+func QuickOpenNarrow() string { return In(i18n.Locale()).QuickOpenNarrow() }
+
+// QuickOpenNarrow says "输入更多文字可缩小结果范围"
+// in the language of msgs.
+func (msgs Messages) QuickOpenNarrow() string {
+	return Catalog.Format(msgs.locale, "quick_open_narrow", nil)
+}
+
+// SortFiles says "文件排序"
+// in the language the app shows.
+func SortFiles() string { return In(i18n.Locale()).SortFiles() }
+
+// SortFiles says "文件排序"
+// in the language of msgs.
+func (msgs Messages) SortFiles() string {
+	return Catalog.Format(msgs.locale, "sort_files", nil)
+}
+
+// SortNameAsc says "名称 A–Z"
+// in the language the app shows.
+func SortNameAsc() string { return In(i18n.Locale()).SortNameAsc() }
+
+// SortNameAsc says "名称 A–Z"
+// in the language of msgs.
+func (msgs Messages) SortNameAsc() string {
+	return Catalog.Format(msgs.locale, "sort_name_asc", nil)
+}
+
+// SortNameDesc says "名称 Z–A"
+// in the language the app shows.
+func SortNameDesc() string { return In(i18n.Locale()).SortNameDesc() }
+
+// SortNameDesc says "名称 Z–A"
+// in the language of msgs.
+func (msgs Messages) SortNameDesc() string {
+	return Catalog.Format(msgs.locale, "sort_name_desc", nil)
+}
+
+// SortNewest says "最近修改优先"
+// in the language the app shows.
+func SortNewest() string { return In(i18n.Locale()).SortNewest() }
+
+// SortNewest says "最近修改优先"
+// in the language of msgs.
+func (msgs Messages) SortNewest() string {
+	return Catalog.Format(msgs.locale, "sort_newest", nil)
+}
+
+// SortOldest says "最早修改优先"
+// in the language the app shows.
+func SortOldest() string { return In(i18n.Locale()).SortOldest() }
+
+// SortOldest says "最早修改优先"
+// in the language of msgs.
+func (msgs Messages) SortOldest() string {
+	return Catalog.Format(msgs.locale, "sort_oldest", nil)
+}
+
+// Searching says "正在搜索…"
+// in the language the app shows.
+func Searching() string { return In(i18n.Locale()).Searching() }
+
+// Searching says "正在搜索…"
+// in the language of msgs.
+func (msgs Messages) Searching() string {
+	return Catalog.Format(msgs.locale, "searching", nil)
+}
+
+// SearchUnavailable says "无法读取这个文件夹"
+// in the language the app shows.
+func SearchUnavailable() string { return In(i18n.Locale()).SearchUnavailable() }
+
+// SearchUnavailable says "无法读取这个文件夹"
+// in the language of msgs.
+func (msgs Messages) SearchUnavailable() string {
+	return Catalog.Format(msgs.locale, "search_unavailable", nil)
+}
+
+// SearchMoreFiles says "显示更多文件"
+// in the language the app shows.
+func SearchMoreFiles() string { return In(i18n.Locale()).SearchMoreFiles() }
+
+// SearchMoreFiles says "显示更多文件"
+// in the language of msgs.
+func (msgs Messages) SearchMoreFiles() string {
+	return Catalog.Format(msgs.locale, "search_more_files", nil)
+}
+
+// SearchMoreLines says "显示更多命中行"
+// in the language the app shows.
+func SearchMoreLines() string { return In(i18n.Locale()).SearchMoreLines() }
+
+// SearchMoreLines says "显示更多命中行"
+// in the language of msgs.
+func (msgs Messages) SearchMoreLines() string {
+	return Catalog.Format(msgs.locale, "search_more_lines", nil)
+}
+
+// TableOfContents says "目录"
+// in the language the app shows.
+func TableOfContents() string { return In(i18n.Locale()).TableOfContents() }
+
+// TableOfContents says "目录"
+// in the language of msgs.
+func (msgs Messages) TableOfContents() string {
+	return Catalog.Format(msgs.locale, "table_of_contents", nil)
+}
+
+// InsertToc says "插入目录"
+// in the language the app shows.
+func InsertToc() string { return In(i18n.Locale()).InsertToc() }
+
+// InsertToc says "插入目录"
+// in the language of msgs.
+func (msgs Messages) InsertToc() string {
+	return Catalog.Format(msgs.locale, "insert_toc", nil)
+}
+
+// DocumentSelected says "已选中整篇文档"
+// in the language the app shows.
+func DocumentSelected() string { return In(i18n.Locale()).DocumentSelected() }
+
+// DocumentSelected says "已选中整篇文档"
+// in the language of msgs.
+func (msgs Messages) DocumentSelected() string {
+	return Catalog.Format(msgs.locale, "document_selected", nil)
+}
+
+// SelectSourceToEdit says "可切换源码模式编辑这个选区"
+// in the language the app shows.
+func SelectSourceToEdit() string { return In(i18n.Locale()).SelectSourceToEdit() }
+
+// SelectSourceToEdit says "可切换源码模式编辑这个选区"
+// in the language of msgs.
+func (msgs Messages) SelectSourceToEdit() string {
+	return Catalog.Format(msgs.locale, "select_source_to_edit", nil)
+}
+
+// SelectDocument says "全选文档"
+// in the language the app shows.
+func SelectDocument() string { return In(i18n.Locale()).SelectDocument() }
+
+// SelectDocument says "全选文档"
+// in the language of msgs.
+func (msgs Messages) SelectDocument() string {
+	return Catalog.Format(msgs.locale, "select_document", nil)
+}
+
+// MermaidSequence says "Mermaid 时序图"
+// in the language the app shows.
+func MermaidSequence() string { return In(i18n.Locale()).MermaidSequence() }
+
+// MermaidSequence says "Mermaid 时序图"
+// in the language of msgs.
+func (msgs Messages) MermaidSequence() string {
+	return Catalog.Format(msgs.locale, "mermaid_sequence", nil)
+}
+
+// MermaidState says "Mermaid 状态图"
+// in the language the app shows.
+func MermaidState() string { return In(i18n.Locale()).MermaidState() }
+
+// MermaidState says "Mermaid 状态图"
+// in the language of msgs.
+func (msgs Messages) MermaidState() string {
+	return Catalog.Format(msgs.locale, "mermaid_state", nil)
+}
+
+// MermaidInvalid says "Mermaid 语法错误（第 {line} 行）"
+// in the language the app shows.
+func MermaidInvalid(line int) string { return In(i18n.Locale()).MermaidInvalid(line) }
+
+// MermaidInvalid says "Mermaid 语法错误（第 {line} 行）"
+// in the language of msgs.
+func (msgs Messages) MermaidInvalid(line int) string {
+	return Catalog.Format(msgs.locale, "mermaid_invalid", map[string]any{"line": line})
+}
+
+// MermaidUnsupported says "暂不支持这处 Mermaid 写法（第 {line} 行）"
+// in the language the app shows.
+func MermaidUnsupported(line int) string { return In(i18n.Locale()).MermaidUnsupported(line) }
+
+// MermaidUnsupported says "暂不支持这处 Mermaid 写法（第 {line} 行）"
+// in the language of msgs.
+func (msgs Messages) MermaidUnsupported(line int) string {
+	return Catalog.Format(msgs.locale, "mermaid_unsupported", map[string]any{"line": line})
+}
+
+// MermaidLimit says "图表超过预览大小限制（第 {line} 行）"
+// in the language the app shows.
+func MermaidLimit(line int) string { return In(i18n.Locale()).MermaidLimit(line) }
+
+// MermaidLimit says "图表超过预览大小限制（第 {line} 行）"
+// in the language of msgs.
+func (msgs Messages) MermaidLimit(line int) string {
+	return Catalog.Format(msgs.locale, "mermaid_limit", map[string]any{"line": line})
+}
+
+// MermaidEditLine says "前往此行"
+// in the language the app shows.
+func MermaidEditLine() string { return In(i18n.Locale()).MermaidEditLine() }
+
+// MermaidEditLine says "前往此行"
+// in the language of msgs.
+func (msgs Messages) MermaidEditLine() string {
+	return Catalog.Format(msgs.locale, "mermaid_edit_line", nil)
 }

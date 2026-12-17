@@ -57,7 +57,7 @@ func (a *App) exportPDF(win *mygo.Window) {
 	// The pages are drawn from the source as it stands: the window may go
 	// on being written in while they are.
 	src := ed.Doc().Source()
-	dir := ""
+	dir := ed.Shared().Folder
 	if p := ed.Path(); p != "" {
 		dir = filepath.Dir(p)
 	}
@@ -78,10 +78,11 @@ func (a *App) exportPDF(win *mygo.Window) {
 	height := float32(pdfPageH-pdfTop-pdfFoot) / pointsPerDIP
 
 	go func() {
+		images := ed.LoadExportImages(src)
 		var ex *editor.Exporter
 		mygo.RunOnMain(func() {
 			ex, err = editor.NewExporter(src, dir, &sh, editor.PageOptions{
-				Width: width, Height: height, Scale: 2,
+				Width: width, Height: height, Scale: 2, RemoteImages: images,
 			})
 		})
 		if err != nil {

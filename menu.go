@@ -14,11 +14,13 @@ import (
 //
 // File and Edit are MyGo's roles: they act on the window's document and its
 // text input, and MyGo labels them in the interface's language. The rest are
-// the editor's own commands; the ones whose feature is not written yet are
-// disabled and keep their IDs, so that the shape of the menu does not change
-// as they come.
+// the editor's own commands.
 func (a *App) menu() *mygo.Menu {
-	return mygo.NewMenu(a.menuItems())
+	m := mygo.NewMenu(a.menuItems())
+	if mygo.App.IsReady() {
+		setWritingMenu(m, a.Editor(nil))
+	}
+	return m
 }
 
 // menuItems builds the items of the menu bar, in order.
@@ -27,6 +29,7 @@ func (a *App) menuItems() []*mygo.MenuItem {
 		{Role: mygo.RoleNew},
 		{Role: mygo.RoleOpen},
 		{ID: "file.folder", Label: locales.OpenFolder(), Accelerator: "Shift+CmdOrCtrl+O", Click: a.openFolder},
+		{ID: "file.quickOpen", Label: locales.QuickOpen(), Accelerator: "CmdOrCtrl+P", Click: a.do((*editor.Editor).OpenQuick)},
 		{Role: mygo.RoleOpenRecent},
 		mygo.Separator(),
 		{Role: mygo.RoleSave},
@@ -72,6 +75,7 @@ func (a *App) menuItems() []*mygo.MenuItem {
 			{ID: "edit.pasteImage", Label: locales.PasteImage(), Accelerator: "Shift+CmdOrCtrl+V", Click: a.do(func(ed *editor.Editor) { ed.PasteImage() })},
 			{Role: mygo.RoleDelete},
 			{Role: mygo.RoleSelectAll},
+			{ID: "edit.selectDocument", Label: locales.SelectDocument(), Accelerator: "Shift+CmdOrCtrl+A", Click: a.do((*editor.Editor).SelectDocument)},
 			mygo.Separator(),
 			{ID: "find", Label: locales.Find(), Accelerator: "CmdOrCtrl+F", Click: a.do(func(ed *editor.Editor) { ed.OpenFind(false) })},
 			{ID: "find.next", Label: locales.FindNext(), Accelerator: "CmdOrCtrl+G", Click: a.do(func(ed *editor.Editor) { ed.FindNext() })},
@@ -96,7 +100,8 @@ func (a *App) menuItems() []*mygo.MenuItem {
 			{ID: "para.task", Label: locales.TaskList(), Accelerator: "Alt+CmdOrCtrl+X", Click: a.do(func(ed *editor.Editor) { ed.ToggleList(doc.ListTask) })},
 			mygo.Separator(),
 			{ID: "para.code", Label: locales.CodeBlock(), Accelerator: "Alt+CmdOrCtrl+C", Click: a.do(func(ed *editor.Editor) { ed.ToggleCode() })},
-			{ID: "para.table", Label: locales.Table(), Accelerator: "Alt+CmdOrCtrl+T", Disabled: true},
+			{ID: "para.table", Label: locales.InsertTable(), Accelerator: "Alt+CmdOrCtrl+T", Click: a.do((*editor.Editor).InsertTable)},
+			{ID: "para.toc", Label: locales.InsertToc(), Click: a.do((*editor.Editor).InsertTOC)},
 		}},
 		{Label: locales.MenuFormat(), Submenu: []*mygo.MenuItem{
 			{ID: "fmt.bold", Label: locales.Bold(), Accelerator: "CmdOrCtrl+B", Click: a.do(func(ed *editor.Editor) { ed.Bold() })},
@@ -128,8 +133,10 @@ func (a *App) menuItems() []*mygo.MenuItem {
 					})
 				}},
 			mygo.Separator(),
-			{ID: "view.focus", Label: locales.FocusMode(), Accelerator: "F8", Disabled: true},
-			{ID: "view.typewriter", Label: locales.TypewriterMode(), Accelerator: "F9", Disabled: true},
+			{ID: "view.focus", Label: locales.FocusMode(), Type: mygo.MenuItemCheckbox, Accelerator: "F8",
+				Click: a.toggleWritingMode((*editor.Editor).ToggleFocusMode, (*editor.Editor).FocusMode)},
+			{ID: "view.typewriter", Label: locales.TypewriterMode(), Type: mygo.MenuItemCheckbox, Accelerator: "F9",
+				Click: a.toggleWritingMode((*editor.Editor).ToggleTypewriterMode, (*editor.Editor).TypewriterMode)},
 			mygo.Separator(),
 			{Role: mygo.RoleToggleFullScreen},
 			mygo.Separator(),
@@ -139,7 +146,7 @@ func (a *App) menuItems() []*mygo.MenuItem {
 			{ID: "help.about", Label: locales.About(), Click: a.showAbout},
 			{ID: "help.update", Label: locales.CheckUpdates(), Click: func(*mygo.MenuItem, *mygo.Window) { checkForUpdates() }},
 			mygo.Separator(),
-			{ID: "help.keys", Label: locales.Shortcuts(), Disabled: true},
+			{ID: "help.keys", Label: locales.Shortcuts(), Click: a.showShortcuts},
 		}},
 	}
 }
@@ -169,7 +176,7 @@ func (a *App) languageItems() []*mygo.MenuItem {
 }
 
 // version is the build's, replaced when packaging.
-var version = "0.1.5"
+var version = "0.2.0"
 
 // canFormat reports whether a command that rewrites text has anywhere to
 // write: the block being edited.
@@ -197,5 +204,36 @@ func (a *App) fileTail(mac bool) []*mygo.MenuItem {
 		mygo.Separator(),
 		{ID: "file.prefs", Label: locales.Settings(), Accelerator: "CmdOrCtrl+,", Click: a.openSettings},
 		{Role: mygo.RoleQuit},
+	}
+}
+
+func (a *App) toggleWritingMode(toggle func(*editor.Editor), checked func(*editor.Editor) bool) func(*mygo.MenuItem, *mygo.Window) {
+	return func(item *mygo.MenuItem, win *mygo.Window) {
+		ed := a.Editor(win)
+		if ed == nil {
+			item.SetChecked(false)
+			return
+		}
+		toggle(ed)
+		item.SetChecked(checked(ed))
+	}
+}
+
+func setWritingMenu(m *mygo.Menu, ed *editor.Editor) {
+	if m == nil {
+		return
+	}
+	states := []struct {
+		id string
+		on bool
+	}{
+		{"view.source", ed != nil && ed.Source()},
+		{"view.focus", ed != nil && ed.FocusMode()},
+		{"view.typewriter", ed != nil && ed.TypewriterMode()},
+	}
+	for _, state := range states {
+		if item := m.ItemByID(state.id); item != nil && item.IsChecked() != state.on {
+			item.SetChecked(state.on)
+		}
 	}
 }

@@ -1,8 +1,8 @@
 package editor
 
 import (
+	"bytes"
 	"errors"
-	"fmt"
 	neturl "net/url"
 	"os"
 	"paperly/locales"
@@ -47,23 +47,29 @@ func (e *Editor) loadImages() {
 	dir := e.docDir()
 	// A theme change rebuilds the Markdown options even if the document
 	// hasn't moved. Restore their loader before resolving any new images.
-	if dir == e.mdDir && (dir == "" || e.md.LoadImage != nil) {
+	if dir == e.mdDir && e.md.LoadImage != nil {
 		return
 	}
 	if dir != e.mdDir {
 		e.zoomCache = nil
+		e.zoomAddr = ""
 	}
 	e.mdDir = dir
-	if dir == "" {
-		e.md.LoadImage = nil
-		return
-	}
 	load := markdown.FileImages(dir)
-	// An address is written as Markdown takes it, a space as %20: the file
-	// it names is the one with the space.
+	printing, printed := e.printWidth > 0, e.printImages
 	e.md.LoadImage = func(addr string) (ui.ImageSource, error) {
+		if remoteImageURL(addr) {
+			if printing {
+				return printed[addr], nil
+			}
+			return e.remoteImages.load(addr)
+		}
+		// A saved address escapes spaces and path punctuation.
 		if p, err := neturl.PathUnescape(addr); err == nil {
 			addr = p
+		}
+		if dir == "" && !filepath.IsAbs(addr) {
+			return nil, os.ErrNotExist
 		}
 		return load(addr)
 	}
@@ -83,8 +89,9 @@ func (e *Editor) chooseImage(i, at int) {
 	win := e.win
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-			Parent: win,
-			Title:  locales.InsertImage(),
+			Parent:   win,
+			Title:    locales.InsertImage(),
+			Multiple: true,
 			Filters: []mygo.FileFilter{{
 				Name:       locales.FilterImage(),
 				Extensions: []string{".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".avif"},
@@ -95,6 +102,22 @@ func (e *Editor) chooseImage(i, at int) {
 			return
 		}
 		put := func() {
+			if e.source || len(paths) > 1 {
+				switch {
+				case e.source:
+					at = e.sourceImageInsertAt()
+				case i >= 0:
+					at = e.blockEnd(i)
+				case at < 0:
+					current := e.active
+					if current < 0 {
+						current = e.lastBlock
+					}
+					at = e.menuAt(current)
+				}
+				e.importImageBlocks(paths, at)
+				return
+			}
 			e.startForInsert(i, at)
 			if err := e.InsertImage(paths[0]); err != nil {
 				e.imageError(err)
@@ -161,39 +184,14 @@ func (e *Editor) InsertImageData(data []byte) error {
 // insertImageData writes the picture into the document's assets folder and
 // inserts the Markdown for it.
 func (e *Editor) insertImageData(data []byte, name string) error {
-	dir := e.docDir()
-	if dir == "" {
-		return errors.New(locales.NeedSavedDoc())
-	}
 	if !isImage(name) {
 		name += ".png"
 	}
-	// The folder the picture is copied into, and how the Markdown addresses
-	// it, are settings: an assets folder beside the document or the
-	// document's own, reached by a relative or an absolute path.
-	folder := dir
-	rel := ""
-	if e.sh.ImageDir != "same" {
-		folder = filepath.Join(dir, "assets")
-		rel = "assets"
-	}
-	if err := os.MkdirAll(folder, 0o755); err != nil {
+	_, link, err := e.imageDestination().save(name, bytes.NewReader(data))
+	if err != nil {
 		return err
 	}
-	name = uniqueName(folder, name)
-	path := filepath.Join(folder, name)
-	if err := os.WriteFile(path, data, 0o644); err != nil {
-		return err
-	}
-	addr := filepath.ToSlash(filepath.Join(rel, name))
-	if e.sh.ImagePath == "absolute" {
-		addr = filepath.ToSlash(path)
-	}
-	// A space or a bracket ends a link's destination in Markdown, and the
-	// picture then shows as its source rather than as itself.
-	addr = mdImagePath(addr)
-	alt := strings.TrimSuffix(name, filepath.Ext(name))
-	e.insertText(fmt.Sprintf("![%s](%s)", alt, addr))
+	e.insertText(link)
 	return nil
 }
 
@@ -201,7 +199,8 @@ func (e *Editor) insertImageData(data []byte, name string) error {
 // characters that would end it, escaped.
 func mdImagePath(p string) string {
 	return strings.NewReplacer(
-		" ", "%20", "(", "%28", ")", "%29", "<", "%3C", ">", "%3E",
+		"%", "%25", " ", "%20", "(", "%28", ")", "%29", "<", "%3C", ">", "%3E",
+		"#", "%23", "?", "%3F", "\\", "%5C", "\r", "%0D", "\n", "%0A", "\t", "%09",
 	).Replace(p)
 }
 
@@ -250,20 +249,6 @@ func readableSrc(src string) string {
 	return b.String()
 }
 
-// uniqueName is name, or name with -1, -2… before its extension, when the
-// folder already holds it.
-func uniqueName(dir, name string) string {
-	ext := filepath.Ext(name)
-	stem := strings.TrimSuffix(name, ext)
-	out := name
-	for i := 1; ; i++ {
-		if _, err := os.Stat(filepath.Join(dir, out)); os.IsNotExist(err) {
-			return out
-		}
-		out = fmt.Sprintf("%s-%d%s", stem, i, ext)
-	}
-}
-
 // PasteImage puts a picture the clipboard holds where the caret is: a file
 // copied in Finder, or the data of a screenshot. It reports whether the
 // clipboard had one, so that a paste of text goes on as usual.
@@ -303,6 +288,7 @@ func (e *Editor) PasteImage() bool {
 func (e *Editor) imageError(err error) {
 	go func() {
 		_, _ = mygo.Dialog.Message(mygo.MessageOptions{
+			Parent:  e.win,
 			Title:   locales.InsertImage(),
 			Message: locales.InsertFailed(),
 			Detail:  err.Error(),

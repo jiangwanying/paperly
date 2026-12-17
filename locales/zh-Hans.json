@@ -47,6 +47,7 @@
   "typewriter_mode": "打字机模式",
   "language": "语言",
   "about": "关于 Paperly",
+  "leave_block": "结束当前块编辑",
   "shortcuts": "快捷键",
   "lang_system": "跟随系统",
   "lang_zh": "简体中文",
@@ -68,12 +69,32 @@
   "insert_paragraph_below": "在下方插入段落",
   "delete_block": "删除块",
   "math_block": "公式块",
+  "table_rows": "行",
+  "table_columns": "列",
+  "table_align_left": "列左对齐",
+  "table_align_center": "列居中",
+  "table_align_right": "列右对齐",
+  "table_cell_position": "第 {row} 行，第 {col} 列",
+  "@table_cell_position": {
+    "placeholders": {
+      "row": {
+        "type": "int"
+      },
+      "col": {
+        "type": "int"
+      }
+    }
+  },
+  "code_language": "代码语言",
+  "code_plain_text": "纯文本",
+  "code_indent_hint": "Tab 缩进 · Shift+Tab 取消缩进",
   "insert_table": "插入表格",
   "horizontal_rule": "水平分割线",
   "find_word": "全词",
   "find_none": "无结果",
   "replace_field": "替换",
   "replace_all": "全部替换",
+  "mermaid_flowchart": "Mermaid 流程图",
   "status_chars": "源码 {n} 个字符",
   "@status_chars": {
     "placeholders": {
@@ -130,6 +151,15 @@
   "line_height": "行距",
   "body_width": "正文栏宽",
   "image_when": "插入图片时",
+  "image_import_changed": "导入过程中，文档内容或位置发生变化。请重新拖入图片。",
+  "image_size": "图片宽度",
+  "image_natural_width": "原始大小",
+  "image_alignment": "图片对齐",
+  "image_align_left": "左对齐",
+  "image_align_center": "居中",
+  "image_align_right": "右对齐",
+  "image_edit_source": "编辑图片源码",
+  "image_unavailable": "图片无法显示",
   "image_location": "图片位置",
   "copy_to_assets": "复制到 assets 文件夹",
   "copy_to_doc_folder": "复制到文档所在目录",
@@ -138,7 +168,7 @@
   "absolute_path": "绝对路径",
   "paste_and_save": "粘贴时保存图片并插入",
   "wrap_code": "自动换行（否则横向滚动）",
-  "note_markdown": "图表（Mermaid）尚未实现，它的设置等做了再加。",
+  "note_markdown": "Mermaid 流程图、时序图和状态图可在预览和 PDF 中离线绘制。",
   "theme": "主题",
   "light": "浅色",
   "dark": "深色",
@@ -196,22 +226,6 @@
   "switch_warning": "如果选择不保存，当前文档的修改将丢失。",
   "open_failed": "无法打开文件",
   "rename_blocked": "文件夹中有未保存、被外部修改或已删除的文档，请处理后再重命名。",
-  "search_files_limited": "仅显示前 {n} 个文件",
-  "@search_files_limited": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
-  "search_lines_limited": "仅显示前 {n} 行匹配结果",
-  "@search_lines_limited": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
   "op_failed": "操作没有完成",
   "name_required": "请输入名称",
   "check_updates": "检查更新…",
@@ -268,5 +282,49 @@
   "export_pdf": "导出 PDF…",
   "export_failed": "PDF 导出失败",
   "math_render": "数学公式",
-  "math_render_on": "渲染行内与块级公式"
+  "math_render_on": "渲染行内与块级公式",
+  "quick_open": "快速打开",
+  "quick_open_hint": "输入文件名或路径",
+  "quick_open_narrow": "输入更多文字可缩小结果范围",
+  "sort_files": "文件排序",
+  "sort_name_asc": "名称 A–Z",
+  "sort_name_desc": "名称 Z–A",
+  "sort_newest": "最近修改优先",
+  "sort_oldest": "最早修改优先",
+  "searching": "正在搜索…",
+  "search_unavailable": "无法读取这个文件夹",
+  "search_more_files": "显示更多文件",
+  "search_more_lines": "显示更多命中行",
+  "table_of_contents": "目录",
+  "insert_toc": "插入目录",
+  "document_selected": "已选中整篇文档",
+  "select_source_to_edit": "可切换源码模式编辑这个选区",
+  "select_document": "全选文档",
+  "mermaid_sequence": "Mermaid 时序图",
+  "mermaid_state": "Mermaid 状态图",
+  "mermaid_invalid": "Mermaid 语法错误（第 {line} 行）",
+  "@mermaid_invalid": {
+    "placeholders": {
+      "line": {
+        "type": "int"
+      }
+    }
+  },
+  "mermaid_unsupported": "暂不支持这处 Mermaid 写法（第 {line} 行）",
+  "@mermaid_unsupported": {
+    "placeholders": {
+      "line": {
+        "type": "int"
+      }
+    }
+  },
+  "mermaid_limit": "图表超过预览大小限制（第 {line} 行）",
+  "@mermaid_limit": {
+    "placeholders": {
+      "line": {
+        "type": "int"
+      }
+    }
+  },
+  "mermaid_edit_line": "前往此行"
 }

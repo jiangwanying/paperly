@@ -3,10 +3,8 @@ package editor
 import (
 	"fmt"
 	"image"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/markdown/parser"
 
 	"paperly/internal/doc"
 )
@@ -16,6 +14,8 @@ import (
 type PageOptions struct {
 	Width, Height float32
 	Scale         float32
+	// RemoteImages contains network images loaded before laying out pages.
+	RemoteImages map[string]ui.ImageSource
 }
 
 // PageImage is a page drawn, and the blocks it holds.
@@ -76,6 +76,8 @@ func NewExporter(src, dir string, sh *Shared, opt PageOptions) (*Exporter, error
 	// Printed code cannot scroll sideways.
 	s.WrapCode = true
 	e := New(doc.New(src), &s)
+	e.printWidth = opt.Width
+	e.printImages = opt.RemoteImages
 	n := e.doc.Len()
 	if n == 0 {
 		return &Exporter{e: e, opt: opt}, nil
@@ -191,16 +193,10 @@ func (e *Editor) pageView(sp span) func(*ui.Context) {
 // the text of the line, without the marks that make it a heading.
 func (e *Editor) headingsIn(from, to int) []PageHeading {
 	var out []PageHeading
-	src := e.doc.Source()
-	for i := from; i < to; i++ {
-		b, ok := e.doc.Block(i)
-		if !ok || b.Kind != parser.Heading {
-			continue
+	for _, heading := range e.documentHeadings() {
+		if heading.block >= from && heading.block < to {
+			out = append(out, PageHeading{Text: heading.text, Level: heading.level})
 		}
-		text := strings.TrimSpace(src[b.Start:b.End])
-		text = strings.TrimSpace(strings.TrimLeft(text, "#"))
-		text = strings.TrimSpace(strings.TrimRight(text, "#"))
-		out = append(out, PageHeading{Text: text, Level: b.Level})
 	}
 	return out
 }

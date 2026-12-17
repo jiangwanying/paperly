@@ -226,7 +226,7 @@ func TestBlockMenu(t *testing.T) {
 	menu := tt.Menu()
 	// The order and words of Typora's menu, with the delete of the block
 	// at the first level.
-	want := []string{"剪切", "拷贝", "粘贴", "复制／粘贴为", "-", "段落", "格式", "插入", "-", "在侧边栏中显示", "-", "自动填充", "-", "删除块"}
+	want := []string{"粘贴", "复制／粘贴为", "-", "段落", "格式", "插入", "-", "在侧边栏中显示", "-", "删除块"}
 	if len(menu) != len(want) {
 		t.Fatalf("menu %v, want %v", menu, want)
 	}
@@ -345,20 +345,6 @@ func TestOutlineScrolls(t *testing.T) {
 	}
 	if ed.scroll.Y <= 0 {
 		t.Errorf("the page did not scroll to the heading: y=%v", ed.scroll.Y)
-	}
-}
-
-// A heading shows in the outline without its markers.
-func TestHeadingText(t *testing.T) {
-	cases := map[string]string{
-		"## 这份骨架\n\n正文": "这份骨架",
-		"# 一级标题":        "一级标题",
-		"###### 六级":     "六级",
-	}
-	for in, want := range cases {
-		if got := headingText(in); got != want {
-			t.Errorf("headingText(%q) = %q, want %q", in, got, want)
-		}
 	}
 }
 
@@ -497,8 +483,8 @@ func TestEditMenu(t *testing.T) {
 	if len(menu) == 0 {
 		t.Fatal("no menu on the text being written")
 	}
-	if menu[len(menu)-1] != "自动填充" {
-		t.Errorf("menu %v does not end as Typora's does", menu)
+	if menu[len(menu)-1] != "在侧边栏中显示" {
+		t.Errorf("unexpected menu entries: %v", menu)
 	}
 	var hasParagraph bool
 	for _, l := range menu {
@@ -578,16 +564,14 @@ func TestInsertImage(t *testing.T) {
 }
 
 // A second picture of the same name does not overwrite the first.
-func TestUniqueName(t *testing.T) {
+func TestImportChoosesUniqueName(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "a.png"), []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if got := uniqueName(dir, "a.png"); got != "a-1.png" {
-		t.Errorf("uniqueName = %q, want a-1.png", got)
-	}
-	if got := uniqueName(dir, "b.png"); got != "b.png" {
-		t.Errorf("uniqueName of a new name = %q", got)
+	dest := imageDestination{dir: dir, folder: dir}
+	for _, want := range []string{"a.png", "a-1.png"} {
+		got, _, err := dest.save("a.png", strings.NewReader(want))
+		if err != nil || filepath.Base(got) != want {
+			t.Fatalf("asset path = %q (%v), want %q", got, err, want)
+		}
 	}
 }
 

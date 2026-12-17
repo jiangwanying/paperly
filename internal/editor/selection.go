@@ -12,19 +12,10 @@ import (
 	"github.com/egoist/mygo/ui/markdown/parser"
 )
 
-// selecting reports whether the page takes a selection rather than a click
-// on the block it lands on: it does while the selection modifier, ⌥, is
-// held, as a page of rendered text does everywhere else, and for as long as
-// a selection made then holds — so that Copy still has it once the key is
-// let go, as a page in a browser keeps what was selected.
-//
-// A block that can be clicked, which is how writing starts, keeps its text
-// out of the page's selection — a control owns its own text — so the two
-// cannot stand together: the modifier takes the click away and gives the
-// text back for the while it is held. The click that drops the selection
-// ends the mode, and the block under it opens on the next one.
+// selecting reports when the preview is handling a drag or an existing
+// document selection. The Alt chord remains available for rendered controls.
 func (e *Editor) selecting(c *ui.Context) bool {
-	return c.Modifiers()&ui.Alt != 0 || e.testMod&ui.Alt != 0 || e.pageSel > 0
+	return c.Modifiers()&ui.Alt != 0 || e.testMod&ui.Alt != 0 || e.pageSel > 0 || e.pageEdit.pointer.held
 }
 
 // selectable lets the text of the page be selected across its blocks: the
@@ -150,8 +141,12 @@ func (e *Editor) selectionSegments(parts []ui.SelectedText) []mdSeg {
 // text each shows, and where each of its runes stands in the document's
 // source, for a selection's ends to be found there.
 func (e *Editor) sourceSegments() []mdSeg {
+	rev := e.doc.Revision()
+	if e.selectionMap != nil && e.selectionMapRev == rev && e.selectionMapMath == e.sh.Math {
+		return e.selectionMap
+	}
 	src := e.doc.Source()
-	var out []mdSeg
+	out := []mdSeg{}
 	for i := range e.doc.Blocks() {
 		b, ok := e.doc.Block(i)
 		if !ok {
@@ -174,11 +169,15 @@ func (e *Editor) sourceSegments() []mdSeg {
 			default:
 				continue
 			}
-			if seg, ok := segmentOf(text, b.Start, d.Inlines(k)); ok {
+			inlines := d.Inlines(k)
+			if seg, ok := segmentOf(text, b.Start, inlines); ok {
+				seg.block, seg.inlines = i, inlines
+				seg.top = pb.Parent == 0 && e.previewTextBlock(b) && pb.Kind == b.Kind
 				out = append(out, seg)
 			}
 		}
 	}
+	e.selectionMap, e.selectionMapRev, e.selectionMapMath = out, rev, e.sh.Math
 	return out
 }
 
@@ -186,9 +185,12 @@ func (e *Editor) sourceSegments() []mdSeg {
 // each rune of it starts at, and the byte just past each of them — a
 // formula stands as one rune and takes a whole span of the source.
 type mdSeg struct {
-	text string
-	at   []int
-	end  []int
+	text    string
+	at      []int
+	end     []int
+	block   int
+	top     bool
+	inlines []parser.Inline
 }
 
 // segmentOf reads the runes of a paragraph's inlines, and where each of
@@ -245,13 +247,43 @@ func segmentOf(src string, base int, inls []parser.Inline) (mdSeg, bool) {
 // selectMenu is the menu of the page while it selects: the text under the
 // pointer as it reads, the source of it as Markdown, or the whole page.
 func (e *Editor) selectMenu(c *ui.Context, m *ui.Menu, page ui.Element) {
-	m.EditItems()
+	rangeAt := e.pageEdit.rangeAt
+	parts := page.SelectedTexts()
+	writable := rangeAt != nil && rangeAt.revision == e.doc.Revision() && rangeAt.span.Start < rangeAt.span.End
+	if !writable && len(parts) == 0 {
+		if e.pageEdit.hasContextBlock {
+			e.blockMenu(c, m, e.pageEdit.contextBlock)
+		} else {
+			e.canvasMenu(c, m, e.insertAtY(e.canvasY))
+		}
+		return
+	}
+	if m.Item(locales.Cut()).Disabled(!writable).Chosen() {
+		e.editPageRange("cut")
+	}
+	if m.Item(locales.Copy()).Chosen() {
+		if e.pageEdit.whole {
+			e.copyWholeRange()
+		} else {
+			c.Services().WriteClipboardData(e.copySelection(parts))
+		}
+	}
+	if m.Item(locales.Paste()).Disabled(!writable).Chosen() {
+		e.editPageRange("paste")
+	}
+	if m.Item(locales.Delete()).Disabled(!writable).Chosen() {
+		e.editPageRange("delete")
+	}
 	m.Separator()
+	if m.Item(locales.SelectDocument()).Chosen() {
+		e.SelectDocument()
+	}
 	it := m.Item(locales.CopyAsMarkdown())
-	// The source is had only where the paragraphs of the page can be found
-	// again: a selection that ends inside a code block or a rule has no
-	// paragraph to stand in, and copies as its text alone.
-	if md, ok := e.markSelection(page.SelectedTexts()); ok {
+	if e.pageEdit.whole {
+		if it.Chosen() {
+			c.Services().WriteClipboard(e.doc.Source())
+		}
+	} else if md, ok := e.markSelection(parts); ok {
 		if it.Chosen() {
 			c.Services().WriteClipboard(md)
 		}

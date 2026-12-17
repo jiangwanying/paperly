@@ -114,7 +114,7 @@ func (e *Editor) zoomableBlock(c *ui.Context, d *parser.Document, i int) bool {
 	row := ui.Column(c).Padding(2, 0).AlignItems(ui.Center)
 	row.OnClick(func() { e.zoomAddr = addr })
 	row.Children(func() {
-		if src := e.zoomSource(addr); src != nil {
+		if src := e.imageForView(c, addr); src != nil {
 			ui.Image(c, src).MaxWidthPercent(100).Radius(4).Label(alt)
 			return
 		}
@@ -156,11 +156,11 @@ func (e *Editor) zoomOverlay(c *ui.Context) {
 		AlignItems(ui.Center).Justify(ui.Center)
 	veil.OnClick(func() { e.zoomAddr = "" })
 	veil.Children(func() {
-		if src := e.zoomSource(addr); src != nil {
+		if src := e.imageForView(c, addr); src != nil {
 			ui.Image(c, src).MaxWidthPercent(88).MaxHeightPercent(82).Radius(6)
 			return
 		}
-		ui.Text(c, locales.FilesMarkdownOnly()).TextColor(ui.RGBA(1, 1, 1, 0.9))
+		ui.Text(c, locales.ImageUnavailable()).TextColor(ui.RGBA(1, 1, 1, 0.9))
 	})
 }
 

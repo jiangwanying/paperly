@@ -1,16 +1,20 @@
 package editor
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"paperly/internal/doc"
 	"paperly/locales"
+
+	"paperly/internal/doc"
 )
 
 func TestSearchUnicodeHighlight(t *testing.T) {
@@ -24,8 +28,8 @@ func TestSearchUnicodeHighlight(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		ed.searchResults(c, c.Theme())
 	}, 460, 200)
-	tt.Frame()
-	tt.Frame()
+	waitForFrame(t, tt, func() bool { return !ed.search.busy })
+	defer ed.search.reset()
 	for _, part := range []string{"K", "中文", "k"} {
 		if !slices.Contains(tt.Texts(), part) {
 			t.Errorf("missing %q in %q", part, tt.Texts())
@@ -33,73 +37,86 @@ func TestSearchUnicodeHighlight(t *testing.T) {
 	}
 }
 
-func TestSearchLimitsOnlyWhenTruncated(t *testing.T) {
-	ed := New(doc.New(""), NewShared())
-	ed.sh.Folder = t.TempDir()
-	ed.filter = "hit"
-	write := func(i int, text string) {
-		t.Helper()
-		path := filepath.Join(ed.sh.Folder, fmt.Sprintf("%02d-hit.md", i))
-		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for i := range searchFileLimit {
-		write(i, "hit\nhit\nhit\nother")
-	}
-	tt := ui.NewTester(func(c *ui.Context) { ed.searchResults(c, c.Theme()) }, 460, 500)
-	for _, limited := range []bool{false, true} {
-		if limited {
-			write(0, "hit\nhit\nhit\nother\nhit")
-			write(searchFileLimit, "hit")
-			ed.searchQ = ""
-		}
+func waitForFrame(t *testing.T, tt *ui.Tester, done func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
 		tt.Frame()
-		tt.Frame()
-		hits := ed.searchFor(ed.filter)
-		if len(hits) != searchFileLimit || len(hits[0].lines) != searchLineLimit {
-			t.Fatal("unexpected number of search results")
+		if done() {
+			return
 		}
-		for _, label := range []string{locales.SearchFilesLimited(searchFileLimit), locales.SearchLinesLimited(searchLineLimit)} {
-			if slices.Contains(tt.Texts(), label) != limited {
-				t.Errorf("expected %q visible=%v", label, limited)
-			}
+		if time.Now().After(deadline) {
+			t.Fatalf("condition not reached; view text: %q", tt.Texts())
 		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 
-// searchFor looks the folder through: a file matches by its name, or by
-// the lines that hold the word; a binary file and a huge one stay out.
-func TestSearchFor(t *testing.T) {
+func TestFolderSearchPaginatesAndOpensMatchingLine(t *testing.T) {
+	ed := New(doc.New(""), NewShared())
+	defer ed.search.reset()
 	dir := t.TempDir()
-	os.MkdirAll(filepath.Join(dir, "组"), 0o755)
-	os.WriteFile(filepath.Join(dir, "指南.md"), []byte("# 标题\n\n这里是苹果的说明\n"), 0o644)
-	os.WriteFile(filepath.Join(dir, "组", "笔记.md"), []byte("banana and apple\nnothing here\n"), 0o644)
-	os.WriteFile(filepath.Join(dir, "无关.md"), []byte("nothing at all\n"), 0o644)
-	os.WriteFile(filepath.Join(dir, "坏.md"), []byte("md\x00binary apple\n"), 0o644)
+	ed.sh.Folder, ed.filter = dir, "hit"
+	for i := range searchFileLimit + 1 {
+		path := filepath.Join(dir, fmt.Sprintf("%02d.md", i))
+		body := "hit"
+		if i == 0 {
+			body = "hit one\nhit two\nhit three\nother\nhit five"
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Scroll(c).Fill().Children(func() { ed.searchResults(c, c.Theme()) })
+	}, 440, 500)
+	waitForFrame(t, tt, func() bool { return len(ed.search.hits) > 0 })
+	if len(ed.search.hits) != searchFileLimit || !ed.search.more {
+		t.Fatalf("first page: got %d results, more %v", len(ed.search.hits), ed.search.more)
+	}
+	if err := tt.Click(locales.SearchMoreLines()); err != nil {
+		t.Fatal(err)
+	}
+	waitForFrame(t, tt, func() bool { return tt.HasText(" five") })
+	var path string
+	var line int
+	ed.sh.OpenAt = func(_ *mygo.Window, p string, n int) { path, line = p, n }
+	if err := tt.Click(" five"); err != nil {
+		t.Fatal(err)
+	}
+	if path != filepath.Join(dir, "00.md") || line != 5 {
+		t.Fatalf("opened %q line %d", path, line)
+	}
 
-	ed := New(doc.New("x"), NewShared())
+	tt.Scroll(200, 300, 0, 10000)
+	tt.Frame()
+	if err := tt.Click(locales.SearchMoreFiles()); err != nil {
+		t.Fatal(err)
+	}
+	waitForFrame(t, tt, func() bool { return len(ed.search.hits) > searchFileLimit })
+	if len(ed.search.hits) != searchFileLimit+1 || ed.search.more {
+		t.Fatalf("last page: got %d results, more %v", len(ed.search.hits), ed.search.more)
+	}
+}
+
+func TestFolderSearchCancelsPreviousQuery(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{"fruit.md": "苹果", "notes.md": "banana", "broken.md": "x\x00banana", ".hidden.md": "banana"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ed := New(doc.New(""), NewShared())
+	defer ed.search.reset()
 	ed.sh.Folder = dir
 	ed.filter = "苹果"
-	hits := ed.searchFor("苹果")
-	if len(hits) != 1 || hits[0].name != "指南.md" || len(hits[0].lines) != 1 || hits[0].lines[0].no != 3 {
-		t.Fatalf("the content hit is %+v", hits)
-	}
-
-	ed.filter = "apple"
-	hits = ed.searchFor("apple")
-	if len(hits) != 1 || hits[0].name != "笔记.md" {
-		t.Fatalf("the deep hit is %+v", hits)
-	}
-	if len(hits[0].lines) != 1 || hits[0].lines[0].no != 1 {
-		t.Errorf("the lines are %+v", hits[0].lines)
-	}
-
-	// A name that matches brings the file even when no line does.
-	ed.filter = "指南"
-	hits = ed.searchFor("指南")
-	if len(hits) != 1 || hits[0].name != "指南.md" {
-		t.Fatalf("the name hit is %+v", hits)
+	tt := ui.NewTester(func(c *ui.Context) { ed.searchResults(c, c.Theme()) }, 440, 350)
+	tt.Frame()
+	stale := ed.search.ctx
+	ed.filter = "banana"
+	waitForFrame(t, tt, func() bool { return !ed.search.busy })
+	if stale.Err() != context.Canceled || len(ed.search.hits) != 1 || ed.search.hits[0].name != "notes.md" {
+		t.Fatalf("old scan %v, current results %+v", stale.Err(), ed.search.hits)
 	}
 }
 

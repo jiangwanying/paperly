@@ -47,6 +47,7 @@
   "typewriter_mode": "Typewriter Mode",
   "language": "Language",
   "about": "About Paperly",
+  "leave_block": "Finish editing the current block",
   "shortcuts": "Keyboard Shortcuts",
   "lang_system": "Follow System",
   "lang_zh": "简体中文",
@@ -68,12 +69,32 @@
   "insert_paragraph_below": "Insert Paragraph Below",
   "delete_block": "Delete Block",
   "math_block": "Math Block",
+  "table_rows": "Rows",
+  "table_columns": "Columns",
+  "table_align_left": "Align column left",
+  "table_align_center": "Center column",
+  "table_align_right": "Align column right",
+  "table_cell_position": "Row {row}, column {col}",
+  "@table_cell_position": {
+    "placeholders": {
+      "row": {
+        "type": "int"
+      },
+      "col": {
+        "type": "int"
+      }
+    }
+  },
+  "code_language": "Code language",
+  "code_plain_text": "Plain text",
+  "code_indent_hint": "Tab to indent · Shift+Tab to outdent",
   "insert_table": "Insert Table",
   "horizontal_rule": "Horizontal Rule",
   "find_word": "Whole Word",
   "find_none": "No Results",
   "replace_field": "Replace",
   "replace_all": "Replace All",
+  "mermaid_flowchart": "Mermaid flowchart",
   "status_chars": "{n} source characters",
   "@status_chars": {
     "placeholders": {
@@ -130,6 +151,15 @@
   "line_height": "Line Height",
   "body_width": "Column Width",
   "image_when": "When Inserting Images",
+  "image_import_changed": "The document changed during the import. Drop the images again.",
+  "image_size": "Image width",
+  "image_natural_width": "Natural size",
+  "image_alignment": "Image alignment",
+  "image_align_left": "Left",
+  "image_align_center": "Center",
+  "image_align_right": "Right",
+  "image_edit_source": "Edit image source",
+  "image_unavailable": "Image unavailable",
   "image_location": "Image Location",
   "copy_to_assets": "Copy to an assets folder",
   "copy_to_doc_folder": "Copy beside the document",
@@ -138,7 +168,7 @@
   "absolute_path": "Absolute",
   "paste_and_save": "Save pictures and insert them when pasted",
   "wrap_code": "Wrap long lines (or scroll)",
-  "note_markdown": "Diagrams (Mermaid) are not here yet; their settings will come with them.",
+  "note_markdown": "Mermaid flowcharts, sequence diagrams and state diagrams render offline in preview and PDF.",
   "theme": "Theme",
   "light": "Light",
   "dark": "Dark",
@@ -196,22 +226,6 @@
   "switch_warning": "If you don’t save, changes to this document will be lost.",
   "open_failed": "Couldn’t open the file",
   "rename_blocked": "Before renaming this folder, resolve unsaved changes, external edits or deletions in its open documents.",
-  "search_files_limited": "Showing the first {n} files",
-  "@search_files_limited": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
-  "search_lines_limited": "Showing the first {n} matching lines",
-  "@search_lines_limited": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
   "op_failed": "The operation did not finish",
   "name_required": "Type a name",
   "check_updates": "Check for Updates…",
@@ -268,5 +282,49 @@
   "export_pdf": "Export as PDF…",
   "export_failed": "Could not export the PDF",
   "math_render": "Maths",
-  "math_render_on": "Render inline and display formulas"
+  "math_render_on": "Render inline and display formulas",
+  "quick_open": "Quick Open",
+  "quick_open_hint": "Type a file name or path",
+  "quick_open_narrow": "Type more to narrow the results",
+  "sort_files": "Sort Files",
+  "sort_name_asc": "Name A–Z",
+  "sort_name_desc": "Name Z–A",
+  "sort_newest": "Newest First",
+  "sort_oldest": "Oldest First",
+  "searching": "Searching…",
+  "search_unavailable": "This folder could not be read",
+  "search_more_files": "Show More Files",
+  "search_more_lines": "Show More Matching Lines",
+  "table_of_contents": "Table of Contents",
+  "insert_toc": "Insert Table of Contents",
+  "document_selected": "Whole document selected",
+  "select_source_to_edit": "Use source mode to edit this selection",
+  "select_document": "Select Entire Document",
+  "mermaid_sequence": "Mermaid sequence diagram",
+  "mermaid_state": "Mermaid state diagram",
+  "mermaid_invalid": "Mermaid syntax error (line {line})",
+  "@mermaid_invalid": {
+    "placeholders": {
+      "line": {
+        "type": "int"
+      }
+    }
+  },
+  "mermaid_unsupported": "Unsupported Mermaid syntax (line {line})",
+  "@mermaid_unsupported": {
+    "placeholders": {
+      "line": {
+        "type": "int"
+      }
+    }
+  },
+  "mermaid_limit": "Diagram exceeds preview limits (line {line})",
+  "@mermaid_limit": {
+    "placeholders": {
+      "line": {
+        "type": "int"
+      }
+    }
+  },
+  "mermaid_edit_line": "Go to Line"
 }

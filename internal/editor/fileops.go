@@ -4,9 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -193,183 +191,6 @@ func (e *Editor) editRow(c *ui.Context, t *ui.Theme) {
 	})
 }
 
-// ---------- the search of the folder ----------
-
-const (
-	searchFileLimit = 40
-	searchLineLimit = 3
-)
-
-// searchLine is one line of a file that holds what the panel searches for.
-type searchLine struct {
-	no      int
-	text    string
-	matches [][]int // byte ranges in text, before any case folding
-}
-
-// searchHit is a file of the folder that holds it, with the lines.
-type searchHit struct {
-	path      string
-	name      string
-	lines     []searchLine
-	moreLines bool
-}
-
-// searchFor looks the folder's Markdown files through for what the panel
-// searches: a file matches by its name, or by the lines that hold it. The
-// work is kept small: a file beyond a megabyte is skipped, and so is one
-// that holds a zero byte, for those are not writings.
-func (e *Editor) searchFor(q string) []searchHit {
-	dir := e.folder()
-	if dir == "" || q == "" {
-		return nil
-	}
-	// The same question within a second reads the folder once.
-	if q == e.searchQ && dir == e.searchDir && time.Since(e.searchWhen) < time.Second {
-		return e.searchRes[:min(len(e.searchRes), searchFileLimit)]
-	}
-	pattern := doc.SearchPattern(q, false)
-	if pattern == nil {
-		return nil
-	}
-	var out []searchHit
-	// Keep one extra hit to distinguish exactly 40 from a truncated list.
-	var walk func(dir string, depth int)
-	walk = func(dir string, depth int) {
-		if depth > 6 || len(out) > searchFileLimit {
-			return
-		}
-		ents, err := os.ReadDir(dir)
-		if err != nil {
-			return
-		}
-		sort.Slice(ents, func(i, j int) bool { return ents[i].Name() < ents[j].Name() })
-		for _, ent := range ents {
-			if len(out) > searchFileLimit {
-				return
-			}
-			name := ent.Name()
-			if strings.HasPrefix(name, ".") {
-				continue
-			}
-			path := filepath.Join(dir, name)
-			if ent.IsDir() {
-				walk(path, depth+1)
-				continue
-			}
-			if ext := strings.ToLower(filepath.Ext(name)); ext != ".md" && ext != ".markdown" {
-				continue
-			}
-			fh, err := os.Open(path)
-			if err != nil {
-				continue
-			}
-			st, _ := ent.Info()
-			text := ""
-			if st != nil && st.Size() < 1<<20 {
-				b := make([]byte, st.Size())
-				n, _ := fh.Read(b)
-				text = string(b[:n])
-			}
-			fh.Close()
-			if strings.ContainsRune(text[:min(len(text), 4096)], 0) {
-				continue
-			}
-			hit := searchHit{path: path, name: name}
-			for i, line := range strings.Split(text, "\n") {
-				if !pattern.MatchString(line) {
-					continue
-				}
-				if len(hit.lines) == searchLineLimit {
-					hit.moreLines = true
-					break
-				}
-				line = strings.TrimSpace(line)
-				hit.lines = append(hit.lines, searchLine{no: i + 1, text: line, matches: pattern.FindAllStringIndex(line, -1)})
-			}
-			if pattern.MatchString(name) || len(hit.lines) > 0 {
-				out = append(out, hit)
-			}
-		}
-	}
-	walk(dir, 0)
-	e.searchQ, e.searchDir, e.searchWhen, e.searchRes = q, dir, time.Now(), out
-	return out[:min(len(out), searchFileLimit)]
-}
-
-// searchResults shows what the folder holds for the word: each file with
-// its lines, the word loud in them; a line click opens the file there.
-func (e *Editor) searchResults(c *ui.Context, t *ui.Theme) {
-	hits := e.searchFor(e.filter)
-	if len(hits) == 0 {
-		msg := locales.SearchNone()
-		ui.Text(c, msg).FontSize(e.sideSize(-3)).TextColor(t.TextMuted).Padding(6, 18)
-		return
-	}
-	summary := locales.SearchFilesN(len(hits))
-	if len(e.searchRes) > searchFileLimit {
-		summary = locales.SearchFilesLimited(searchFileLimit)
-	}
-	ui.Text(c, summary).FontSize(e.sideSize(-3)).
-		TextColor(t.TextMuted).Padding(4, 18)
-	for _, h := range hits {
-		h := h
-		head := ui.Column(c).Padding(4, 18)
-		if head.Hovered() {
-			head.Background(t.SurfaceHover)
-		}
-		head.OnClick(func() {
-			if e.sh.Open != nil {
-				e.sh.Open(e.win, h.path)
-			}
-		})
-		head.Children(func() {
-			el := ui.Text(c, h.name).FontSize(e.sideSize(0)).Bold()
-			el.TextColor(t.Text)
-		})
-		for _, l := range h.lines {
-			l := l
-			row := ui.Column(c).Padding(3, 18)
-			if row.Hovered() {
-				row.Background(t.SurfaceHover)
-			}
-			row.OnClick(func() {
-				if e.sh.OpenAt != nil {
-					e.sh.OpenAt(e.win, h.path, l.no)
-				}
-			})
-			row.Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-					ui.Text(c, fmt.Sprint(l.no)).FontSize(e.sideSize(-2)).TextColor(t.TextMuted)
-					e.searchLineText(c, t, l)
-				})
-			})
-		}
-		if h.moreLines {
-			ui.Text(c, locales.SearchLinesLimited(searchLineLimit)).FontSize(e.sideSize(-3)).
-				TextColor(t.TextMuted).Padding(3, 18)
-		}
-	}
-}
-
-// searchLineText draws a line of a hit with the word the panel searches
-// for in the text's own color and the rest of it quieter.
-func (e *Editor) searchLineText(c *ui.Context, t *ui.Theme, line searchLine) {
-	ui.Row(c).AlignItems(ui.Center).Children(func() {
-		at := 0
-		for _, m := range line.matches {
-			if m[0] > at {
-				ui.Text(c, line.text[at:m[0]]).FontSize(e.sideSize(-2)).TextColor(t.TextMuted)
-			}
-			ui.Text(c, line.text[m[0]:m[1]]).FontSize(e.sideSize(-2)).TextColor(t.Text).Bold()
-			at = m[1]
-		}
-		if at < len(line.text) {
-			ui.Text(c, line.text[at:]).FontSize(e.sideSize(-2)).TextColor(t.TextMuted)
-		}
-	})
-}
-
 // on tells whether the panel is editing a name of the tree.
 func (t TreeEdit) on() bool { return t.Path != "" || t.Parent != "" }
 
@@ -408,6 +229,11 @@ func (e *Editor) JumpTo(line int) {
 		} else {
 			break
 		}
+	}
+	if e.source {
+		pos := doc.RuneOffset(src, at)
+		e.sourceSelection = &textSelection{pos, pos}
+		return
 	}
 	if idx := e.doc.BlockAt(at); idx >= 0 {
 		e.scrollTo = idx

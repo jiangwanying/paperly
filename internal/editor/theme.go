@@ -34,7 +34,8 @@ type Shared struct {
 
 	// Folder is the folder the file panel shows, opened with 打开文件夹…;
 	// empty means the folder of the document in the window.
-	Folder string
+	Folder   string
+	FileSort FileSort
 
 	// WrapCode wraps long lines of code blocks instead of scrolling them.
 	WrapCode bool
@@ -64,7 +65,8 @@ type Shared struct {
 	FindCustom ui.Color
 	// OpenFolder shows a folder in the file panel, asking the user to
 	// choose one; nil leaves the empty panel inert.
-	OpenFolder func(win *mygo.Window)
+	OpenFolder      func(win *mygo.Window)
+	RecentDocuments func() []string
 
 	// Open shows a file in the window the click came from, asking to save
 	// what was written there first; nil leaves the list inert.
@@ -83,7 +85,8 @@ type Shared struct {
 	// OnSideChange tells the app that the panel changed, to remember it.
 	OnSideChange func()
 	// OnFolderChange tells the app that the folder changed, to remember it.
-	OnFolderChange func()
+	OnFolderChange   func()
+	OnFileSortChange func()
 }
 
 // SideMode is the panel at the left of a window, as Typora's three: the

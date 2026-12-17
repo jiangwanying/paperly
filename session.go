@@ -33,6 +33,7 @@ func (a *App) documentWindow(d *mygo.Document[string], opts mygo.WindowOptions) 
 		a.mu.Lock()
 		a.last = win
 		a.mu.Unlock()
+		setWritingMenu(mygo.App.Menu(), ed)
 	})
 	win.OnClosed(func() { a.unregister(win) })
 

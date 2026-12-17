@@ -12,6 +12,8 @@ import (
 // does, or goes back to the blocks. What is written in the source reaches
 // the document as it is typed, so that a save keeps it.
 func (e *Editor) ToggleSource() {
+	rangeAt := e.pageEdit.rangeAt
+	e.clearPageRange()
 	e.endTyping()
 	if e.source {
 		e.sourceText = ""
@@ -22,7 +24,14 @@ func (e *Editor) ToggleSource() {
 	// is shown.
 	e.Commit()
 	e.sourceText = e.doc.Source()
+	e.sourceHead = doc.RuneLen(e.sourceText)
 	e.source = true
+	if rangeAt != nil && rangeAt.revision == e.doc.Revision() {
+		e.sourceSelection = &textSelection{
+			doc.RuneOffset(e.sourceText, rangeAt.span.Start),
+			doc.RuneOffset(e.sourceText, rangeAt.span.End),
+		}
+	}
 }
 
 // Source reports whether the whole document shows as its source.
@@ -42,6 +51,9 @@ func (e *Editor) sourceArea(c *ui.Context, t *ui.Theme) {
 			ta.Border(0, ui.Color{})
 			ta.Background(ui.Color{})
 			ta.FocusRing(false)
+			if ta.Focused() {
+				e.sourceA, e.sourceHead = ta.TextSelection()
+			}
 			// The source is one text field, so its menu is the field's own:
 			// cut, copy, paste and select all, where the caret is.
 			ta.ContextMenu(func(m *ui.Menu) { m.EditItems() })
@@ -54,14 +66,14 @@ func (e *Editor) sourceArea(c *ui.Context, t *ui.Theme) {
 					e.doc.SetSource(e.sourceText)
 				}
 			})
-			ta.OnTextKey(func(k ui.TextKey) bool {
-				// Command-/ goes back to the blocks, as it came here.
-				if k.Key == ui.KeySlash && k.Mods&(ui.Cmd|ui.Ctrl) != 0 {
-					e.ToggleSource()
-					return true
-				}
-				return false
-			})
+			if e.sourceSelection != nil {
+				ta.SetTextSelection(e.sourceSelection.a, e.sourceSelection.b)
+				e.sourceA, e.sourceHead = e.sourceSelection.a, e.sourceSelection.b
+				e.sourceSelection = nil
+			}
+			bindPairs(ta, &e.sourceText, &e.sourcePairs, false)
+			e.sourceA, e.sourceHead = ta.TextSelection()
+			e.sourceIndent(ta)
 		})
 	})
 }

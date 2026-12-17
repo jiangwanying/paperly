@@ -6,7 +6,9 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown/parser"
 
+	"paperly/internal/doc"
 	"paperly/locales"
 )
 
@@ -14,11 +16,13 @@ import (
 // read, the alignment the delimiter row carries, and the cell the caret
 // should go to in the next frame.
 type table struct {
-	on     bool
-	rows   [][]string // the header first
-	align  []string   // the delimiter row, as written: ---, :--, :-:, --:
-	focusR int
-	focusC int
+	newline            string // preserve the table line endings when rebuilding it
+	on                 bool
+	rows               [][]string // the header first
+	align              []string   // the delimiter row, as written: ---, :--, :-:, --:
+	focusR             int
+	focusC             int
+	currentR, currentC int // last focused cell, retained while using the toolbar
 }
 
 // reAlignCell is a walk of the delimiter row: a run of dashes, centred or
@@ -50,7 +54,7 @@ func parseTable(src string) table {
 		}
 		rows = append(rows, splitRow(line))
 	}
-	t := table{on: true, rows: rows, align: align, focusR: -1, focusC: -1}
+	t := table{on: true, newline: lineEnding(src), rows: rows, align: align, focusR: -1, focusC: -1}
 	t.normalize()
 	return t
 }
@@ -86,6 +90,10 @@ func (t table) markdown() string {
 	if len(t.rows) == 0 {
 		return ""
 	}
+	nl := t.newline
+	if nl == "" {
+		nl = "\n"
+	}
 	var b strings.Builder
 	row := func(cells []string) {
 		b.WriteString("|")
@@ -94,18 +102,18 @@ func (t table) markdown() string {
 			b.WriteString(strings.ReplaceAll(c, "|", `\|`))
 			b.WriteString(" |")
 		}
-		b.WriteString("\n")
+		b.WriteString(nl)
 	}
 	row(t.rows[0])
 	b.WriteString("|")
 	for _, a := range t.align {
 		b.WriteString(" " + a + " |")
 	}
-	b.WriteString("\n")
+	b.WriteString(nl)
 	for _, r := range t.rows[1:] {
 		row(r)
 	}
-	return strings.TrimRight(b.String(), "\n")
+	return strings.TrimRight(b.String(), "\r\n")
 }
 
 // normalize pads to the widest row. Markdown renderers can ignore cells
@@ -146,6 +154,9 @@ func (e *Editor) resetTable() { e.tbl = table{focusR: -1, focusC: -1} }
 func (e *Editor) editTable(c *ui.Context) {
 	t := c.Theme()
 	e.tbl.normalize()
+	e.tbl.currentR = max(0, min(e.tbl.currentR, len(e.tbl.rows)-1))
+	e.tbl.currentC = max(0, min(e.tbl.currentC, len(e.tbl.align)-1))
+	e.tableToolbar(c)
 	for r := range e.tbl.rows {
 		r := r
 		row := ui.Row(c).Gap(-1)
@@ -158,6 +169,16 @@ func (e *Editor) editTable(c *ui.Context) {
 				if r == 0 {
 					in.Background(t.Surface).Bold()
 				}
+				if in.Focused() && (e.tbl.currentR != r || e.tbl.currentC != col) {
+					e.tbl.currentR, e.tbl.currentC = r, col
+					c.AnimationFrame()
+				}
+				if e.tbl.align[col] == ":-:" {
+					in.TextAlign(ui.Center)
+				} else if strings.HasSuffix(e.tbl.align[col], ":") {
+					in.TextAlign(ui.End)
+				}
+				e.followCaret(c, in, r, col, 0, "")
 				in.OnChange(func() { e.tableChanged() })
 				in.OnTextKey(func(k ui.TextKey) bool { return e.tableKey(k, r, col) })
 				in.ContextMenu(func(m *ui.Menu) { e.tableMenu(m, r, col) })
@@ -228,13 +249,14 @@ func (e *Editor) tableDown(r, col int) {
 
 // tableAddRow puts an empty row above or below the one at r.
 func (e *Editor) tableAddRow(r int, below bool) {
-	if !e.tbl.on {
+	if !e.tbl.on || r < 0 || r >= len(e.tbl.rows) {
 		return
 	}
 	at := r
 	if below {
 		at = r + 1
 	}
+	at = max(1, at) // Keep the existing header at row zero.
 	cols := len(e.tbl.rows[0])
 	row := make([]string, cols)
 	rows := make([][]string, 0, len(e.tbl.rows)+1)
@@ -249,7 +271,7 @@ func (e *Editor) tableAddRow(r int, below bool) {
 // tableDeleteRow takes the row at r away. The header stays: a table without
 // one is not a table.
 func (e *Editor) tableDeleteRow(r int) {
-	if !e.tbl.on || r == 0 || len(e.tbl.rows) <= 2 {
+	if !e.tbl.on || r <= 0 || r >= len(e.tbl.rows) || len(e.tbl.rows) <= 2 {
 		return
 	}
 	e.tbl.rows = append(e.tbl.rows[:r], e.tbl.rows[r+1:]...)
@@ -262,7 +284,7 @@ func (e *Editor) tableDeleteRow(r int) {
 
 // tableAddCol puts an empty column left or right of the one at col.
 func (e *Editor) tableAddCol(col int, right bool) {
-	if !e.tbl.on {
+	if !e.tbl.on || col < 0 || col >= len(e.tbl.align) {
 		return
 	}
 	at := col
@@ -287,7 +309,7 @@ func (e *Editor) tableAddCol(col int, right bool) {
 
 // tableDeleteCol takes the column at col away, and the alignment with it.
 func (e *Editor) tableDeleteCol(col int) {
-	if !e.tbl.on || len(e.tbl.rows[0]) <= 1 {
+	if !e.tbl.on || col < 0 || col >= len(e.tbl.align) || len(e.tbl.rows[0]) <= 1 {
 		return
 	}
 	for i, r := range e.tbl.rows {
@@ -310,6 +332,7 @@ func (e *Editor) tableRebuild() {
 	e.endTyping()
 	defer e.endTyping()
 	e.tbl.normalize()
+	e.tbl.currentR, e.tbl.currentC = e.tbl.focusR, e.tbl.focusC
 	e.draft = e.tbl.markdown()
 	e.sync()
 }
@@ -342,4 +365,83 @@ func (e *Editor) tableMenu(m *ui.Menu, r, col int) {
 			e.tableDeleteCol(col)
 		}
 	}
+}
+
+// InsertTable puts a table after the current block or at a pending paragraph.
+func (e *Editor) InsertTable() {
+	if e.Source() {
+		src := e.doc.Source()
+		at := doc.ByteOffset(src, e.sourceHead)
+		line := e.doc.LineOf(at)
+		lineEnd := e.doc.OffsetOfLine(line + 1)
+		if block, ok := e.doc.Block(e.doc.BlockAt(at)); ok {
+			lineEnd = block.End
+		}
+		e.endTyping()
+		e.record()
+		out, _ := insertBlock(src, lineEnd, locales.InsertTableTemplate())
+		e.doc.SetSource(out)
+		e.endTyping()
+		return
+	}
+	e.insertTable(e.menuAt(e.active))
+}
+
+func (e *Editor) insertTable(at int) {
+	e.Commit()
+	e.insertAt(at, locales.InsertTableTemplate())
+	for i, b := range e.doc.Blocks() {
+		if b.Kind == parser.Table && b.Start <= e.wrote && e.wrote <= b.End {
+			e.Activate(i)
+			e.scrollTo = i
+			break
+		}
+	}
+}
+
+func (e *Editor) tableToolbar(c *ui.Context) {
+	r, col := e.tbl.currentR, e.tbl.currentC
+	ui.Row(c).Wrap().Gap(6).Padding(0, 0, 8, 0).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, locales.TableCellPosition(r+1, col+1)).FontSize(12).TextColor(c.Theme().TextMuted)
+		ui.MenuButton(c, locales.TableRows(), func(m *ui.Menu) {
+			if m.Item(locales.TableRowAbove()).Chosen() {
+				e.tableAddRow(r, false)
+			}
+			if m.Item(locales.TableRowBelow()).Chosen() {
+				e.tableAddRow(r, true)
+			}
+			if m.Item(locales.TableDeleteRow()).Disabled(r == 0 || len(e.tbl.rows) <= 2).Chosen() {
+				e.tableDeleteRow(r)
+			}
+		})
+		ui.MenuButton(c, locales.TableColumns(), func(m *ui.Menu) {
+			if m.Item(locales.TableColLeft()).Chosen() {
+				e.tableAddCol(col, false)
+			}
+			if m.Item(locales.TableColRight()).Chosen() {
+				e.tableAddCol(col, true)
+			}
+			if m.Item(locales.TableDeleteCol()).Disabled(len(e.tbl.align) <= 1).Chosen() {
+				e.tableDeleteCol(col)
+			}
+		})
+		for _, align := range []struct{ mark, label string }{
+			{":--", locales.TableAlignLeft()}, {":-:", locales.TableAlignCenter()}, {"--:", locales.TableAlignRight()},
+		} {
+			button := ui.Button(c, align.label).Label(align.label)
+			if e.tbl.align[col] == align.mark {
+				button.Background(c.Theme().SurfacePressed)
+			}
+			button.OnClick(func() { e.tableAlign(col, align.mark) })
+		}
+	})
+}
+
+func (e *Editor) tableAlign(col int, mark string) {
+	if !e.tbl.on || col < 0 || col >= len(e.tbl.align) || e.tbl.align[col] == mark {
+		return
+	}
+	e.tbl.align[col] = mark
+	e.tbl.focusR, e.tbl.focusC = e.tbl.currentR, col
+	e.tableRebuild()
 }

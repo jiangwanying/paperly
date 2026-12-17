@@ -41,22 +41,23 @@ type Editor struct {
 	markedRev   uint64         // the document revision they were written for
 	markCol     ui.Color       // the color <mark> was painted in
 
-	source     bool   // the whole document shows as its source
-	sourceText string // that source, while it is written
-	mdDir      string // the folder the image loader was made for
-	active     int    // the block being edited, -1 when none
-	pending    bool   // writing a block the document does not have yet
-	at         int    // where that block goes, a byte offset in the source
-	draft      string
-	draftSpan  doc.Span // exact bytes written, including trailing markers the parser omits
-	draftRev   uint64
-	selA       int // the selection of the text input, in runes, as of the last frame
-	selB       int
-	wrote      int    // where the text just committed ends, in bytes
-	caret      int    // the rune to put the input's caret at once, -1 for none
-	itemLine   int    // the item of a list being written, -1 for whole-block mode
-	lineDraft  string // that item's source, which its input holds
-	itemCaret  int    // the rune to put that input's caret at once, -1 for none
+	source         bool   // the whole document shows as its source
+	sourceText     string // that source, while it is written
+	mdDir          string // the folder the image loader was made for
+	active         int    // the block being edited, -1 when none
+	pending        bool   // writing a block the document does not have yet
+	at             int    // where that block goes, a byte offset in the source
+	draft          string
+	draftSpan      doc.Span // exact bytes written, including trailing markers the parser omits
+	draftRev       uint64
+	selA           int // the selection of the text input, in runes, as of the last frame
+	selB           int
+	wrote          int // where the text just committed ends, in bytes
+	selectionAfter *textSelection
+	caret          int    // the rune to put the input's caret at once, -1 for none
+	itemLine       int    // the item of a list being written, -1 for whole-block mode
+	lineDraft      string // that item's source, which its input holds
+	itemCaret      int    // the rune to put that input's caret at once, -1 for none
 
 	desc      []histEntry // what the document was, for undo
 	redoStack []snapshot  // and what undo took away, for redo
@@ -67,19 +68,20 @@ type Editor struct {
 	tops     map[int]float32 // where each block starts, in the page, from the last frame
 	scrollTo int             // the block to bring into view, -1 for none
 
-	filesDir  string          // the folder the file list shows
-	files     []fileItem      // the Markdown files in it
-	filesAt   time.Time       // when they were read
-	collapsed map[string]bool // the folders of the tree that are closed
-	folded    map[int]bool    // the headings of the outline that are closed
-	filtering bool            // the panel's search field shows
-	filter    string          // what the panel is filtered by
+	filesDir   string     // the folder the file list shows
+	files      []fileItem // the Markdown files in it
+	filesOrder FileSort
+	filesAt    time.Time       // when they were read
+	collapsed  map[string]bool // the folders of the tree that are closed
+	folded     map[int]bool    // the headings of the outline that are closed
+	filtering  bool            // the panel's search field shows
+	filter     string          // what the panel is filtered by
 
-	tedit      TreeEdit    // a name of the tree being written
-	searchQ    string      // what the folder was last searched for
-	searchDir  string      // the folder that was searched
-	searchWhen time.Time   // when, for the search to read it once a second
-	searchRes  []searchHit // what it found
+	tedit      TreeEdit
+	search     folderSearch
+	quick      quickOpen
+	headings   []documentHeading
+	headingRev uint64
 
 	testAsk   func(string) bool // a test's answer to the delete dialog
 	testAlert func(error)       // a test's taking of the error dialog
@@ -88,21 +90,41 @@ type Editor struct {
 	zoomAddr  string // the picture the veil over the page shows
 	zoomCache map[string]ui.ImageSource
 
-	tbl       table               // the table being written, when the block is one
-	heights   map[int]float32     // how tall each block was, from the frame it was laid out
-	cullN     int                 // the block count those heights belong to
-	cullW     float32             // the text measure they were taken at
-	cullSize  float32             // the font size they were taken at
-	laid      int                 // blocks laid out, for the tests to watch
-	lastBlock int                 // the block the pointer last stood on, -1 for none
-	canvasY   float32             // where the pointer last was over the page, in its own coordinates
-	testMod   ui.Modifiers        // a modifier a test holds, the pointer's presses carrying none
-	pageSel   int                 // the parts of the page's selection, from the last frame
-	selMode   bool                // the page is selecting, as of this frame
-	mathCache map[mathKey]mathPic // the formulas drawn, by their TeX
-	mathText  ui.Color            // the color the page's text has, for its formulas
-	dbgPress  bool
-	dbgSel    string
+	tbl              table           // the table being written, when the block is one
+	heights          map[int]float32 // how tall each block was, from the frame it was laid out
+	cullN            int             // the block count those heights belong to
+	cullW            float32         // the text measure they were taken at
+	cullSize         float32         // the font size they were taken at
+	laid             int             // blocks laid out, for the tests to watch
+	lastBlock        int             // the block the pointer last stood on, -1 for none
+	canvasY          float32         // where the pointer last was over the page, in its own coordinates
+	testMod          ui.Modifiers    // a modifier a test holds, the pointer's presses carrying none
+	pageEdit         pageEditing
+	selectionMap     []mdSeg
+	selectionMapRev  uint64
+	selectionMapMath bool
+	followedPageLink bool
+	pageSel          int                 // the parts of the page's selection, from the last frame
+	selMode          bool                // the page is selecting, as of this frame
+	mathCache        map[mathKey]mathPic // the formulas drawn, by their TeX
+	mathText         ui.Color            // the color the page's text has, for its formulas
+	dbgPress         bool
+	dbgSel           string
+
+	focusMode, typewriterMode          bool
+	followedCaret                      caretPosition
+	taskEdit                           *taskChange
+	mermaidCharts                      map[string]mermaidPreview
+	mermaidBase                        int // beginning of the Markdown slice being rendered
+	sourceHead                         int // caret in source mode, in runes
+	pendingImageDrop                   imageDrop
+	remoteImages                       remoteImageCache
+	printImages                        map[string]ui.ImageSource
+	codeLanguage, codeLanguageSource   string
+	draftPairs, itemPairs, sourcePairs pairInput
+	sourceA                            int
+	sourceSelection                    *textSelection
+	printWidth                         float32 // page width when rendering a PDF
 }
 
 // New shows d in the look sh describes.
@@ -120,12 +142,21 @@ func New(d *doc.Doc, sh *Shared) *Editor {
 // nil.
 func (e *Editor) Attach(win *mygo.Window, file *mygo.Document[string]) {
 	e.win, e.file = win, file
+	if win != nil {
+		win.OnClosed(func() {
+			e.search.reset()
+			e.quick.reset()
+		})
+	}
 }
 
 // documentChanged is the common path for typing, structural edits and
 // history. MyGo saves and backs up the content passed to Set, including
 // changes in a block that has not been committed yet.
 func (e *Editor) documentChanged(src string) {
+	if e.pageSel != 0 {
+		e.clearPageRange()
+	}
 	if e.file != nil && e.file.Content() != src {
 		e.file.Set(src)
 	}
@@ -138,6 +169,7 @@ func (e *Editor) documentChanged(src string) {
 // Reload follows a revert or a disk change accepted by MyGo. A dirty
 // document is handled by MyGo's conflict resolution before this callback.
 func (e *Editor) Reload(src string) {
+	e.clearPageRange()
 	e.Cancel()
 	e.desc, e.redoStack = nil, nil
 	e.caret, e.selA, e.selB = -1, 0, 0
@@ -326,6 +358,8 @@ func (e *Editor) startAt(at int) {
 
 // Cancel drops the block being written.
 func (e *Editor) Cancel() {
+	e.followedCaret = caretPosition{}
+	e.selectionAfter = nil
 	e.draftSpan = doc.Span{}
 	e.active, e.pending, e.draft = -1, false, ""
 	e.resetItem()
@@ -503,9 +537,12 @@ func (e *Editor) splitAtCaret() {
 	at := doc.ByteOffset(e.draft, sel)
 	// Return inside a code block adds a line to it: the fence is part of
 	// the draft, so the line stays in the code.
-	if strings.Contains(e.draft, "\n") && strings.HasPrefix(strings.TrimLeft(e.draft, " \t"), "```") {
-		e.draft = e.draft[:at] + "\n" + e.draft[at:]
+	fenced := strings.TrimLeft(e.draft, " \t")
+	if strings.Contains(e.draft, "\n") && (strings.HasPrefix(fenced, "```") || strings.HasPrefix(fenced, "~~~")) {
+		end := doc.ByteOffset(e.draft, e.selInDraftB())
+		e.draft = e.draft[:at] + "\n" + e.draft[end:]
 		e.sync()
+		e.caret = doc.RuneOffset(e.draft, at+1)
 		return
 	}
 	// Return inside a formula adds a line to its TeX, as it does in a code
@@ -702,6 +739,7 @@ func (e *Editor) Redo() {
 // restore puts the document and the writing back as s has them: the block
 // being written shows its text again, from the restored source.
 func (e *Editor) restore(s snapshot) {
+	e.clearPageRange()
 	e.endTyping()
 	e.Cancel()
 	e.caret, e.selA, e.selB = -1, 0, 0
@@ -894,7 +932,11 @@ func (e *Editor) ensureTheme(c *ui.Context) *ui.Theme {
 		e.style = e.sh.Style
 		// The view leaves the pointer alone: a click on a paragraph enters
 		// editing rather than starting a selection of its own.
-		e.md = markdown.Options{Theme: md, ShareSelection: true, WrapCode: e.sh.WrapCode}
+		e.md = markdown.Options{
+			Theme: md, ShareSelection: true, WrapCode: e.sh.WrapCode,
+			Code: map[string]func(*ui.Context, *markdown.CodeBlockView){"mermaid": e.mermaidBlock},
+		}
+		clear(e.mermaidCharts)
 		if e.sh.Math {
 			// A formula is drawn as a picture by internal/math, at the
 			// size and color the page has it in. $x$ within a line of
@@ -920,13 +962,22 @@ func (e *Editor) ensureTheme(c *ui.Context) *ui.Theme {
 // View builds the window: the panel at the left if one shows, the page, and
 // the bar under it.
 func (e *Editor) View(c *ui.Context) {
+	defer e.applyTask(c)
+	defer e.applyImageDrop(c)
 	t := e.ensureTheme(c)
 	e.markTheme()
 	e.svc = c.Services()
+	if (e.sh.Side != SideTree && e.sh.Side != SideList) || !e.filtering || strings.TrimSpace(e.filter) == "" {
+		e.search.reset()
+	}
 	e.loadImages()
 	// The reading view answers the pointer: links open what they name,
 	// a picture of its own opens large over the page.
-	e.md.OnLink = func(dest string) { e.openLink(c, dest) }
+	e.followedPageLink = false
+	e.md.OnLink = func(dest string) {
+		e.followedPageLink = true
+		e.openLink(c, dest)
+	}
 	e.md.Block = func(c *ui.Context, d *parser.Document, i int) bool {
 		return e.zoomableBlock(c, d, i)
 	}
@@ -964,6 +1015,7 @@ func (e *Editor) View(c *ui.Context) {
 			e.zoomOverlay(c)
 		})
 	})
+	e.quickOpenView(c, t)
 }
 
 // page is the document and the bar under it, with the button that opens the
@@ -974,6 +1026,7 @@ func (e *Editor) page(c *ui.Context, t *ui.Theme) {
 		ui.Column(c).Grow(1).Children(func() {
 			if e.source {
 				page = ui.Column(c).Grow(1)
+				e.imageDropTarget(page, e.sourceImageInsertAt())
 				page.Children(func() {
 					e.sourceArea(c, t)
 				})
@@ -990,8 +1043,9 @@ func (e *Editor) page(c *ui.Context, t *ui.Theme) {
 		e.findBar(c, t)
 		e.status(c, t)
 	})
-	if b := page.Bounds(); b.H > 0 {
+	if b := page.Bounds(); b.H > 0 && (b.H != e.pageH || b.W != e.pageW) {
 		e.pageH, e.pageW = b.H, b.W
+		c.AnimationFrame()
 	}
 }
 
@@ -1025,6 +1079,7 @@ func (e *Editor) canvas(c *ui.Context) {
 	at := e.pendingAfter()
 	var canvasRow ui.Element
 	canvasRow = ui.Row(c).MinHeight(e.pageH).AlignItems(ui.Stretch)
+	e.imageDropTarget(canvasRow, len(e.doc.Source()))
 	// Where the pointer is over the page is read before anything is built:
 	// a menu's function runs while the row is being built, and the room it
 	// was opened on has to be known by then — the last frame's, if the
@@ -1058,14 +1113,18 @@ func (e *Editor) canvas(c *ui.Context) {
 		// The key keeps the page's own state — the selection across its
 		// blocks — from one frame to the next, which a column without one
 		// would lose as the blocks around it came and went.
-		page := ui.Column(c.Key("page")).Width(e.measure()).Padding(28, 0)
-		if sel {
-			page = e.selectable(page)
-			// The menu of the selection: its source as Markdown, or its
-			// text, or the whole page, as the text of a page offers.
-			page = page.ContextMenu(func(m *ui.Menu) { e.selectMenu(c, m, page) })
+		hadSelection := e.pageSel != 0
+		page := ui.Column(c.Key(e.pageEdit.key)).Width(e.measure()).Padding(28, 0).ObserveInput(e.observePage)
+		page = e.selectable(page)
+		page = page.ContextMenu(func(m *ui.Menu) { e.selectMenu(c, m, page) })
+		if e.pageEdit.proxy {
+			page.Focusable().AutoFocus().TextCaret(ui.Rect{Y: 28, H: e.sh.Size}).HandleInput(e.handleWholeInput)
 		}
 		page.Children(func() {
+			centerWriting := e.typewriterMode && e.editing()
+			if centerWriting {
+				e.imageDropTarget(ui.Box(c.Key("before-writing")).Height(e.pageH/2), 0)
+			}
 			if e.pending && at < 0 {
 				e.blankRoom(c, 0, e.at, e.at)
 				e.newBlock(c)
@@ -1097,11 +1156,13 @@ func (e *Editor) canvas(c *ui.Context) {
 			}
 			// The room under the last block takes a click too, and puts the
 			// caret in a new paragraph at the end.
-			room(ui.Box(c).Grow(1).MinHeight(60))
+			bottom := float32(60)
+			if centerWriting {
+				bottom = max(bottom, e.pageH/2)
+			}
+			room(ui.Box(c).Grow(1).MinHeight(bottom))
 		})
-		if sel {
-			e.pageSel = len(page.SelectedTexts())
-		}
+		e.commitPageSelection(c, page, hadSelection)
 		room(ui.Box(c).Grow(1))
 	})
 }
@@ -1125,7 +1186,10 @@ func (e *Editor) blankRoom(c *ui.Context, from, to, at int) {
 	}
 	b := ui.Box(c).Height(float32(n) * e.sh.Size * e.sh.LineHeight).AlignSelf(ui.Stretch)
 	if at >= 0 {
-		b.OnClick(func() { e.startAt(at) })
+		e.imageDropTarget(b, at)
+		if !e.selMode {
+			b.OnClick(func() { e.startAt(at) })
+		}
 	}
 }
 
@@ -1233,6 +1297,7 @@ func (e *Editor) block(c *ui.Context, i int) {
 		ut.FontSize = doc.BlockSize(e.draft) * e.sh.Size / 16
 		col := ui.Column(c.Key(i)).Padding(e.above(i), 0).
 			ContextMenu(func(m *ui.Menu) { e.blockMenu(c, m, i) })
+		e.imageDropTarget(col, b.End)
 		col.Children(func() {
 			ui.Themed(c, &ut).Children(func() {
 				switch {
@@ -1241,6 +1306,7 @@ func (e *Editor) block(c *ui.Context, i int) {
 				case e.itemsMode():
 					e.editItems(c, c.Theme())
 				default:
+					e.codeToolbar(c)
 					e.editArea(c)
 				}
 			})
@@ -1251,10 +1317,23 @@ func (e *Editor) block(c *ui.Context, i int) {
 	}
 	// The view takes no selection of its own (ShareSelection), so the click
 	// and the menu of the block around it get the pointer.
-	src := e.doc.Source()[b.Start:b.End]
-	col := ui.Column(c.Key(i)).Padding(e.above(i), 0).
-		ContextMenu(func(m *ui.Menu) { e.blockMenu(c, m, i) })
-	if !e.selecting(c) {
+	original := e.doc.Source()[b.Start:b.End]
+	src := original
+	col := ui.Column(c.Key(i)).Padding(e.above(i), 0)
+	if !e.selecting(c) && !e.previewTextBlock(b) {
+		col.ContextMenu(func(m *ui.Menu) { e.blockMenu(c, m, i) })
+	}
+	if e.printWidth == 0 {
+		col.ObserveInput(func(ev ui.InputEvent) { e.observeBlock(i, ev) })
+		if e.pageEdit.whole {
+			col.Background(c.Theme().Accent.Alpha(0.15))
+		}
+	}
+	e.imageDropTarget(col, b.End)
+	if e.focusMode && e.editing() {
+		col.Opacity(0.45)
+	}
+	if !e.selecting(c) && !e.previewTextBlock(b) {
 		// Clicking a block opens it for writing; while the selection
 		// modifier is held the block keeps that to itself no longer, and
 		// its text joins the page's selection.
@@ -1279,7 +1358,17 @@ func (e *Editor) block(c *ui.Context, i int) {
 		}
 	}
 	col.Children(func() {
-		markdown.View(c, src, &e.md)
+		if b.Kind == parser.Paragraph {
+			if strings.EqualFold(strings.TrimSpace(original), tocMarker) {
+				e.tocView(c)
+				return
+			}
+			if picture, ok := readImageBlock(original); ok {
+				e.drawImageBlock(c, picture)
+				return
+			}
+		}
+		e.taskView(c, src, original, b.Start)
 	})
 	e.reveal(col, i)
 	e.place(i, col)
@@ -1361,6 +1450,7 @@ func (e *Editor) newBlock(c *ui.Context) {
 	ut.FontSize = doc.BlockSize(e.draft) * e.sh.Size / 16
 	col := ui.Column(c.Key("new")).Padding(e.above(len(e.doc.Blocks())), 0).
 		ContextMenu(func(m *ui.Menu) { e.blockMenu(c, m, -1) })
+	e.imageDropTarget(col, e.at)
 	col.Children(func() {
 		ui.Themed(c, &ut).Children(func() { e.editArea(c) })
 	})
@@ -1372,7 +1462,7 @@ func (e *Editor) newBlock(c *ui.Context) {
 // of it is.
 func (e *Editor) editArea(c *ui.Context) {
 	t := c.Theme()
-	ta := ui.TextAreaBase(c.Key("edit"), &e.draft).Lines(1, 40).Padding(0, 0).AutoFocus()
+	ta := ui.TextAreaBase(c.Key("edit"), &e.draft).Lines(1, e.editLineLimit()).Padding(0, 0).AutoFocus()
 	ta.Label(locales.EditArea())
 	ta.Border(0, ui.Color{})
 	ta.Background(ui.Color{})
@@ -1405,12 +1495,24 @@ func (e *Editor) editArea(c *ui.Context) {
 		// As the item's input does: the mirror takes the caret at once.
 		ta.SetTextSelection(e.caret, e.caret)
 		e.selA, e.selB = e.caret, e.caret
+		head = e.caret
 		e.caret = -1
 	}
+	e.queuedSelection(ta, 0)
+	_, code := readCodeFence(e.draft)
+	if bindPairs(ta, &e.draft, &e.draftPairs, code) && e.pending {
+		a, b := ta.TextSelection()
+		e.selectionAfter = &textSelection{a, b}
+	}
+	e.selA, e.selB = ta.TextSelection()
+	e.followCaret(c, ta, -1, -1, head, e.draft)
 	// Every character reaches the document, so that the file and its edited
 	// dot follow what is on the screen.
 	ta.OnChange(e.sync)
 	ta.OnTextKey(func(k ui.TextKey) bool {
+		if e.indentKey(k) || e.codeReturnKey(k) || e.listReturnKey(k) {
+			return true
+		}
 		switch k.Key {
 		case ui.KeyEscape:
 			e.Commit()
@@ -1459,7 +1561,8 @@ func (e *Editor) status(c *ui.Context, t *ui.Theme) {
 		}
 		// The modifier is a mode of its own, and says so while it is held:
 		// a click would open a block for writing on any other frame.
-		if selecting {
+		e.pageRangeTip(c, t)
+		if selecting && e.pageSel == 0 {
 			ui.Text(c, locales.SelectMode()).FontSize(13).TextColor(t.TextMuted)
 		}
 	})

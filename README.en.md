@@ -6,7 +6,7 @@
 
 The block under the caret shows its source; everything else always looks the way it will when you save.
 
-[![Version](https://img.shields.io/badge/version-0.1.5_preview-blue)](#) [![Built with MyGo](https://img.shields.io/badge/built%20with-MyGo-3B82F6)](https://mygo.run) [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#) [![License](https://img.shields.io/badge/license-MIT-green)](#) [![Tests](https://img.shields.io/badge/tests-go%20test%20.%2F...-success)](#build-from-source)
+[![Version](https://img.shields.io/badge/version-0.2.0_preview-blue)](#) [![Built with MyGo](https://img.shields.io/badge/built%20with-MyGo-3B82F6)](https://mygo.run) [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#) [![License](https://img.shields.io/badge/license-MIT-green)](#) [![Tests](https://img.shields.io/badge/tests-go%20test%20.%2F...-success)](#build-from-source)
 
 <img src="testdata/shots/promo.jpg" alt="Paperly: block-level live preview, source only where the caret is" width="880">
 
@@ -15,7 +15,7 @@ The block under the caret shows its source; everything else always looks the way
 </div>
 
 > [!IMPORTANT]
-> **v0.1.5 preview** focuses on saving and crash recovery, undo in source mode, switching files, preserving table cells and paginating long PDF exports.
+> **v0.2.0 preview** lets you drag across paragraphs and type, delete, cut, or paste over the selection. It also renders Mermaid flowcharts, sequence diagrams, and state diagrams offline.
 >
 > Found a bug, something that feels off, or a feature you want? [Open an issue](https://github.com/jiangwanying/paperly/issues); a [pull request](https://github.com/jiangwanying/paperly/pulls) is even more welcome.
 
@@ -75,6 +75,9 @@ Lists are what you write most, so Paperly takes Typora's block in-and-out down t
 
 ### 3. File management
 
+- **Quick Open** (`⌘P` on macOS, `Ctrl+P` on Windows/Linux) finds recent documents and Markdown files in the current folder by name or path. Use the arrow keys and Enter to open a result.
+- **File sorting** in the sidebar offers both directions by name or modification date and remembers your choice.
+
 - **Document tree**: browse folders, create files and folders with inline naming (`.md` is appended for you)
 - **Renaming a file** keeps the current window, draft and undo history. Before renaming a folder, resolve any unsaved edits, external changes or deletions in open documents inside it.
 - **Deleting a file** moves it to the system trash. Save pending changes first.
@@ -82,9 +85,9 @@ Lists are what you write most, so Paperly takes Typora's block in-and-out down t
 
 ### 4. Full-text search
 
-The search field in the sidebar goes past file names:
+The file list and file tree search file names and document text in the background.
 
-- Results show up to 40 files and 3 matching lines per file. An indicator tells you when more matches exist. Click a line to jump to the original text.
+- Results show 40 files at a time and the first 3 matching lines per file. Load more files or expand a file to see more lines, then click a line to jump to its source.
 - Search goes up to six levels below the current folder and skips hidden files and folders.
 - Content search reads Markdown text files smaller than 1 MiB. Larger files can still match by name.
 
@@ -99,7 +102,16 @@ The search field in the sidebar goes past file names:
   - `#heading` → scrolls to that heading in this document
   - a relative path to another `.md` in the folder → opens that document in Paperly (wiki-style links)
   - any other existing file → the default app for it
-- **Images**: pasted or inserted images land in an `assets/` folder beside the document (spaces in file names are escaped); an image alone in its own block opens large on click — a dark lightbox, closed by a click anywhere
+- **Import images** by dragging one or more files from your file manager. Dropping them onto a block inserts them below it in order. Imports use your image folder and link settings. Undo removes the whole batch of references.
+- **Set image width and alignment** from the standalone image’s context menu. Percentages are relative to the text column. Paperly stores the layout in a Markdown comment and uses it when reopening the file or exporting to PDF. Click a standalone image to enlarge it.
+- **Remote images** preview over HTTP or HTTPS. If an image cannot load, Paperly shows its alt text and preserves the link.
+
+### Editing tools
+
+- Click a table to edit it. The toolbar shows the current cell and provides row and column insertion, deletion and alignment. Changes can be undone.
+- Tab moves a list item and its children under the preceding item. Shift+Tab moves them out one level. Return on an empty nested item also moves it out one level.
+- Typing a bracket or quote inserts its closing partner. Typing a closing bracket already at the caret moves past it. Type an asterisk, underscore, tilde or backtick around a selection to wrap it in Markdown markers. Pasted text and input-method composition keep their original text.
+- A code block’s language selector appears above its source. Tab / Shift+Tab indent or outdent selected body lines by four spaces. Return preserves indentation and increases it after an opening bracket or colon.
 
 ### 6. Writing details
 
@@ -112,11 +124,29 @@ The search field in the sidebar goes past file names:
 <p align="center">
   <img src="testdata/shots/shot-math-env.png" alt="Matrices, determinants, piecewise functions and aligned lines" width="700">
 </p>
-- **Selection across blocks**: hold `⌥` and drag from the middle of one paragraph into another — character for character, across blocks; `⇧`-click or `⇧` with the arrows extend it. Viewport culling steps aside while a selection is being made, so a drag across a long document never breaks. Once made, the selection no longer needs `⌥`: `⌘A` selects all, `⌘C` copies the text as it reads (one blank line between paragraphs), and **right-clicking the selection** offers **Copy as Markdown** — with the `**`, backticks and link addresses of the source
+**Mermaid diagrams** are parsed, laid out, and drawn offline in Go with MyGo. Click a diagram to edit its source. Diagrams appear in PDF exports. A syntax error or unsupported feature shows its document line and preserves the code block.
+
+- **Flowcharts** (`flowchart` / `graph`) support nested subgraphs, group directions, links across groups, parallel links, Unicode labels, and common `classDef`, `class`, `style`, and `linkStyle` properties.
+- **Sequence diagrams** (`sequenceDiagram`) support participants and aliases, requests and replies, self messages, notes, and nested `alt` / `else`, `opt`, and `loop` fragments.
+- **State diagrams** (`stateDiagram-v2`) support start and end states, aliases, labeled transitions, composite states, and layout directions.
+- ER and Gantt diagrams, flowchart `click` directives, and other advanced extensions display as source.
+
+````markdown
+```mermaid
+flowchart TD
+    A([Start]) --> B{Changes?}
+    B -->|Yes| C[Save]
+    B -->|No| D[Close]
+```
+````
+
+- **Task lists** have clickable checkboxes in the preview. Changes update the Markdown, can be undone and are written to the file when you save.
+- **Focus mode** (F8) dims the other blocks while you edit. **Typewriter mode** (F9) follows the caret while editing blocks. Each window has its own toggles.
+- **Editing across paragraphs** works from the preview. Drag across paragraphs to select text, then type, delete, cut or paste. Undo restores the edit in one step. Right-click the selection to copy it as Markdown. **Edit → Select Entire Document** (`⇧⌘A` on macOS or `Ctrl+Shift+A` on Windows/Linux) includes images and code blocks. Use source mode to edit selections that start or end inside a table cell, code block or another complex element.
 - Let `⌥` go and the selection stays; a click drops it, and the next one opens the paragraph's source again
 - **PDF export** (`⇧⌘E`) produces A4 pages with page numbers and heading bookmarks. Long paragraphs, code blocks and tables continue across pages, with breaks between lines where possible. Each page is an image, so you cannot select or search the text.
 - **Find and replace**: block by block, hits highlighted (the colour is yours to choose)
-- **Outline panel**: the heading structure of the whole document, click to jump
+- **Outline panel**: the heading structure of the whole document, click to jump. Use **Paragraph → Insert Table of Contents** to add a `[TOC]` marker. The contents update as headings change and appear in PDF exports.
 - **Undo**: 200 snapshots, and undo still means the right thing while editing list items
 - The **status bar** shows the Markdown source character count, including spaces and markup, and an estimated reading time.
 - **Saving and recovery**  Press ⌘S or Ctrl+S to save, even while editing a block. MyGo periodically backs up unsaved changes for recovery after a crash. Changes made after the latest backup can still be lost.
@@ -154,13 +184,17 @@ Click into a table and it is no longer source, but a grid of cells:
 
 ## Keyboard shortcuts
 
-| Action | macOS | Windows |
+Open **Help → Shortcuts** to see the menu shortcuts for your platform.
+
+| Action | macOS | Windows / Linux |
 | --- | --- | --- |
 | Bold | ⌘B | Ctrl+B |
 | Italic | ⌘I | Ctrl+I |
-| Inline code | Ctrl+` | Ctrl+` |
+| Inline code | ⌘E | Ctrl+E |
 | Highlight | ⌘⇧H | Ctrl+Shift+H |
-| Find and replace | ⌘F | Ctrl+F |
+| Find / replace | ⌘F / ⌥⌘F | Ctrl+F / Alt+Ctrl+F |
+| Insert table | ⌥⌘T | Alt+Ctrl+T |
+| Focus mode / typewriter mode | F8 / F9 | F8 / F9 |
 | New window | ⌘N | Ctrl+N |
 | Save | ⌘S | Ctrl+S |
 | Undo / redo | ⌘Z / ⌘⇧Z | Ctrl+Z / Ctrl+Shift+Z |
@@ -183,7 +217,7 @@ Click into a table and it is no longer source, but a grid of cells:
 | Full-text search | ✅ jumps to the line | ✅ | ✅ stronger | ✅ | ✅ stronger |
 | `.md` associations | ✅ both platforms | ✅ | ✅ | ✅ | Manual |
 | Plugins | On the roadmap | ❌ | ✅ huge | Weak | ✅ huge |
-| Character-level cross-block selection | ✅ (⌥ + drag) | ✅ | ✅ | ✅ | ✅ |
+| Selection and editing across paragraphs | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Memory use | **Low (native)** | Medium | High | High | High |
 | Chinese UI | ✅ built in | ✅ | ✅ | Partial | Language pack |
 
@@ -196,7 +230,7 @@ Click into a table and it is no longer source, but a grid of cells:
 
 **Where Paperly fits**: if you want Typora's feel and Obsidian's live preview, without paying for closed software or carrying two hundred megabytes of Electron, this is a single file of a few megabytes whose data is always plain Markdown.
 
-**An honest note on v0.1**: drag-and-drop images are on the roadmap; there is no plugin system; macOS (Intel and Apple Silicon), Windows (x64) and Linux (x64 / arm64) are covered.
+Paperly supports macOS (Intel and Apple Silicon), Windows (x64) and Linux (x64 and ARM64).
 
 ---
 
@@ -220,7 +254,7 @@ Download from [Releases](https://github.com/jiangwanying/paperly/releases):
 
 Choose an asset from [Releases](https://github.com/jiangwanying/paperly/releases). Select `amd64` for x64 or `arm64` for ARM64.
 
-- **Debian / Ubuntu** users can download the `.deb` and run `sudo apt install ./paperly_0.1.5_amd64.deb` from the download directory. On ARM64, replace `amd64` with `arm64` in the filename.
+- **Debian / Ubuntu** users can download the `.deb` and run `sudo apt install ./paperly_0.2.0_amd64.deb` from the download directory. On ARM64, replace `amd64` with `arm64` in the filename.
 - **Other distributions** can use `paperly-x.y.z-linux-amd64.tar.gz` or its arm64 counterpart. Extract the archive into a separate directory, keep the files together and run `./paperly` there. The desktop environment needs GTK 3.
 
 For a local build, see [Build from source](#build-from-source).
@@ -316,7 +350,7 @@ Each change to the draft calls `sync()`. The editor tracks the byte range it wro
 
 - MyGo’s `Shell.TrashItem` moves files to the system trash. Paperly reports failures and leaves the file in place.
 - Renaming a file uses `Document.Rename`. After a folder rename, Paperly opens each document at its new path before closing its old window.
-- Folder search covers `.md` and `.markdown` files and caches results for one second.
+- Folder search includes `.md` and `.markdown`. Changing the query cancels the previous scan.
 - File associations: the packager writes the macOS `Info.plist` and the Windows registry; at runtime the app registers for the system's open-file event, so a double-clicked `.md`, a drop on the Dock icon or a command-line path opens a window
 
 ### Working with the UI framework
@@ -337,11 +371,12 @@ The editor's correctness rests on **offscreen rendering tests**: `ui.Tester` dri
 ## Roadmap
 
 - [x] Table editing (a grid of cells)
-- [x] Character-level cross-block selection (⌥ + drag across paragraphs, ⌘C to copy)
+- [x] Selection and editing across paragraphs
 - [x] Maths (inline `$…$` and display `$$ … $$`, typeset natively — no WebView, no MathJax)
 - [x] Matrices and determinants, `cases`, `aligned` / `align`
+- [x] Native Mermaid flowcharts, sequence diagrams, and state diagrams with PDF export
 - [ ] Rarer AMS environments (`tikzcd`, `alignat` …)
-- [ ] Drag-and-drop images, scaling and alignment syntax
+- [x] Batch image drops, image width and alignment, and remote image previews
 - [x] PDF export (A4, WYSIWYG: each page is drawn as the screen draws it, with page numbers and heading bookmarks; the text is not yet selectable — real text layout is on the roadmap)
 - [x] Performance for large documents (viewport culling: only the blocks near the viewport are laid out — 13 ms down to 1.4 ms a frame on a 600-block document)
 

@@ -771,6 +771,7 @@ func (a *App) resetSettings() {
 	a.setImagePath(d.ImagePath)
 	a.setPasteImage(d.PasteImage)
 	a.setOpenInNew(d.OpenInNewWindow)
+	a.shared.SetFileSort(editor.FileSort(d.FileSort))
 	a.setRestoreLast(d.RestoreLast)
 	a.setTheme(d.Theme)
 	a.useThemeColors(d.ThemeColors)

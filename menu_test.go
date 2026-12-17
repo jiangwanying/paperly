@@ -124,3 +124,47 @@ func TestRebuildNativeFollowsLanguage(t *testing.T) {
 		t.Errorf("the menu bar did not come back: %q", got)
 	}
 }
+
+func TestWritingMenuCommandsAndShortcutHelp(t *testing.T) {
+	a := NewApp(DefaultSettings(), "")
+	m := mygo.NewMenu(a.menuItems())
+	for _, id := range []string{"para.table", "view.focus", "view.typewriter", "help.keys"} {
+		item := m.ItemByID(id)
+		if item == nil || !item.IsEnabled() || item.Click == nil {
+			t.Fatalf("%s is not usable", id)
+		}
+	}
+
+	wanted := []keyBinding{
+		{m.ItemByID("para.table").Label, "Alt+Ctrl+T"},
+		{m.ItemByID("view.focus").Label, "F8"},
+		{m.ItemByID("view.typewriter").Label, "F9"},
+	}
+	groups := shortcutGroups(m.Items(), false)
+	seen := map[keyBinding]bool{}
+	for _, group := range groups {
+		for _, key := range group.keys {
+			seen[key] = true
+		}
+	}
+	for _, key := range wanted {
+		if !seen[key] {
+			t.Errorf("help is missing %v", key)
+		}
+	}
+	// The role's label and accelerator come from MyGo's prepared menu.
+	foundSave := false
+	for _, menu := range m.Items() {
+		for _, key := range menu.Submenu {
+			if key.Role == mygo.RoleSave && key.Accelerator != "" {
+				foundSave = seen[keyBinding{key.Label, "Ctrl+S"}]
+			}
+		}
+	}
+	if !foundSave {
+		t.Fatal("help lost the default Save shortcut")
+	}
+	if got := formatShortcut("Shift+CmdOrCtrl+Z", true); got != "⇧⌘Z" {
+		t.Fatalf("macOS redo is shown as %q", got)
+	}
+}
