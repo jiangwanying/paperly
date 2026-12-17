@@ -218,10 +218,12 @@ Download from [Releases](https://github.com/jiangwanying/paperly/releases):
 
 ### Linux
 
-1. Download `paperly_x.y.z_amd64.deb` (x64) or `paperly_x.y.z_arm64.deb` (arm64) from [Releases](https://github.com/jiangwanying/paperly/releases); on Debian / Ubuntu run `sudo dpkg -i paperly_0.1.4_amd64.deb`
-2. Elsewhere, take `paperly-x.y.z-linux-amd64.tar.gz` (or arm64) and run the `install.sh` inside it — it installs into `~/.local` and can update itself; Arch can use the `PKGBUILD` in the same archive
-3. The window is drawn through GTK 3, which desktop distributions usually ship; on Debian / Ubuntu the package is `libgtk-3-0`
-4. To compile it yourself, see [Build from source](#build-from-source)
+Choose an asset from [Releases](https://github.com/jiangwanying/paperly/releases). Select `amd64` for x64 or `arm64` for ARM64.
+
+- **Debian / Ubuntu** users can download the `.deb` and run `sudo apt install ./paperly_0.1.4_amd64.deb` from the download directory. On ARM64, replace `amd64` with `arm64` in the filename.
+- **Other distributions** can use `paperly-x.y.z-linux-amd64.tar.gz` or its arm64 counterpart. Extract the archive into a separate directory, keep the files together and run `./paperly` there. The desktop environment needs GTK 3.
+
+For a local build, see [Build from source](#build-from-source).
 
 ### From the command line
 
@@ -264,7 +266,7 @@ go tool mygo build -platform linux/arm64
 
 `go tool mygo dev` opens the app in development mode and reloads it when the code changes. `go build` produces a `paperly` executable you can launch from a terminal or a file manager.
 
-Linux output lands in `build/linux-<arch>/`: the `paperly` executable, a Debian package `paperly_<version>_<arch>.deb`, a `paperly-<version>-linux-<arch>.tar.gz` with an `install.sh`, and a `PKGBUILD` for Arch. The Linux build draws its windows through GTK 3, loaded at runtime — desktop distributions usually have it; on Debian/Ubuntu the package is `libgtk-3-0`.
+Linux builds place the `paperly` executable, Debian package, portable `.tar.gz` archive, `install.sh` and Arch `PKGBUILD` in `build/linux-<arch>/`. To install under `~/.local`, put `install.sh` and the matching archive in the same directory on the target Linux machine and run `sh install.sh`.
 
 ---
 

@@ -218,10 +218,12 @@ Paperly 走第三条路：**用 Go + [MyGo](https://mygo.run) 写的原生应用
 
 ### Linux
 
-1. 从 [Releases](https://github.com/jiangwanying/paperly/releases) 下载 `paperly_x.y.z_amd64.deb`（x64）或 `paperly_x.y.z_arm64.deb`（arm64），Debian / Ubuntu 上执行 `sudo dpkg -i paperly_0.1.4_amd64.deb`
-2. 其他发行版下载 `paperly-x.y.z-linux-amd64.tar.gz`（或 arm64），解压后运行里面的 `install.sh`——装到 `~/.local`，可以自更新；Arch 也能用包里的 `PKGBUILD`
-3. 窗口通过 GTK 3 绘制，桌面发行版一般已自带；Debian / Ubuntu 缺库时装 `libgtk-3-0`
-4. 想自己编译见[从源码构建](#从源码构建)
+从 [Releases](https://github.com/jiangwanying/paperly/releases) 选择适合处理器的文件。x64 选 `amd64`，ARM64 选 `arm64`。
+
+- **Debian / Ubuntu** 下载 `.deb`，在下载目录执行 `sudo apt install ./paperly_0.1.4_amd64.deb`。ARM64 用户将文件名中的 `amd64` 换成 `arm64`。
+- **其他发行版** 下载 `paperly-x.y.z-linux-amd64.tar.gz` 或对应的 arm64 压缩包。解压到单独的目录，保留其中的配套文件，在该目录运行 `./paperly`。桌面环境需要 GTK 3。
+
+自行编译请参阅[从源码构建](#从源码构建)。
 
 ### 从命令行打开
 
@@ -264,7 +266,7 @@ go tool mygo build -platform linux/arm64
 
 `go tool mygo dev` 会编译并以开发模式打开窗口，改完代码自动重载。`go build` 出来的 `paperly` 是普通可执行文件，双击或在终端里 `./paperly` 都能用。
 
-Linux 的产物在 `build/linux-<arch>/`：可执行文件 `paperly`、Debian 包 `paperly_<version>_<arch>.deb`、带 `install.sh` 的 `paperly-<version>-linux-<arch>.tar.gz`，以及给 Arch 的 `PKGBUILD`。Linux 版通过 GTK 3 绘制窗口（运行时加载，桌面发行版一般已自带；Debian/Ubuntu 缺的话装 `libgtk-3-0`）。
+Linux 构建结果位于 `build/linux-<arch>/`。可执行文件 `paperly`、Debian 包、通用 `.tar.gz` 压缩包、`install.sh` 和 Arch 的 `PKGBUILD` 都在这个目录。要安装到当前用户的 `~/.local`，请在目标 Linux 机器上将 `install.sh` 与对应的压缩包放在同一目录，再运行 `sh install.sh`。
 
 ---
 
