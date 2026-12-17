@@ -2,8 +2,12 @@ package main
 
 import (
 	"bytes"
+	"compress/zlib"
+	"fmt"
 	"image/jpeg"
+	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -34,7 +38,7 @@ func TestWritePDF(t *testing.T) {
 		}
 		pages = append(pages, pdfPage{jpeg: buf.Bytes(), headings: p.Heading})
 	}
-	path := "/tmp/paperly-test.pdf"
+	path := filepath.Join(t.TempDir(), "测试📚.pdf")
 	if err := writePDF(path, pages); err != nil {
 		t.Fatal(err)
 	}
@@ -56,13 +60,63 @@ func TestWritePDF(t *testing.T) {
 			t.Errorf("%q is not in the outline as UTF-16", want)
 		}
 	}
-	// The bytes of a UTF-16 title decode back to the words written.
-	dec := utf16be("第一章")
-	if !bytes.Contains(data, []byte(dec)) {
-		t.Errorf("the first heading is not in the file: %q", dec)
+	// A bookmark at level 1 without a level 0 parent refers to itself.
+	root := regexp.MustCompile(`(\d+) 0 obj\s*<</Type /Outlines /First (\d+) 0 R`).FindSubmatch(data)
+	first := regexp.MustCompile(`(\d+) 0 obj\s*<</Title \([^)]*\)\s*/Parent (\d+) 0 R`).FindSubmatch(data)
+	if root == nil || first == nil || !bytes.Equal(first[2], root[1]) || !bytes.Equal(first[1], root[2]) {
+		t.Fatalf("invalid outline: root %q, first %q", root, first)
+	}
+	// The page pictures are JPEGs. The compressed content streams hold
+	// the footers as text, one stream per page.
+	streams := regexp.MustCompile(`/FlateDecode[^\n]*\nstream\n`).FindAllIndex(data, -1)
+	if len(streams) != len(pages) {
+		t.Fatalf("got %d content streams for %d pages", len(streams), len(pages))
+	}
+	for i, stream := range streams {
+		zr, err := zlib.NewReader(bytes.NewReader(data[stream[1]:]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		content, err := io.ReadAll(zr)
+		zr.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		number := fmt.Sprintf("(%d / %d)", i+1, len(pages))
+		if !bytes.Contains(content, []byte(number)) {
+			t.Errorf("missing footer %s", number)
+		}
 	}
 	if len(data) < 10_000 {
 		t.Errorf("the PDF is %d bytes, too small to hold the pages", len(data))
 	}
+	// A directory cannot be replaced by a regular file. The temporary
+	// file must be removed even when the final rename fails.
+	blocked := filepath.Join(filepath.Dir(path), "blocked.pdf")
+	if err := os.Mkdir(blocked, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := writePDF(blocked, pages[:1]); err == nil {
+		t.Fatal("replaced directory")
+	}
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil || len(entries) != 2 {
+		t.Fatalf("unexpected files after failed rename: %v, %v", entries, err)
+	}
 	t.Logf("%d pages, %d bytes", len(pages), len(data))
+}
+
+func TestWritePDFPreservesExistingFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "old.pdf")
+	if err := os.WriteFile(path, []byte("original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := writePDF(path, []pdfPage{{jpeg: []byte("invalid JPEG")}}); err == nil {
+		t.Fatal("accepted invalid image")
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || string(got) != "original" {
+		t.Fatalf("existing document changed: %q, %v", got, err)
+	}
 }

@@ -1,6 +1,10 @@
 package doc
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+	"unicode/utf8"
+)
 
 // Query is what to look for in the document.
 type Query struct {
@@ -19,19 +23,20 @@ type Hit struct {
 
 // FindAll returns every match of q in the document, in the order they read.
 func (d *Doc) FindAll(q Query) []Hit {
-	if q.Text == "" {
+	pattern := SearchPattern(q.Text, q.Case)
+	if pattern == nil {
 		return nil
 	}
 	var hits []Hit
-	for at := 0; at <= len(d.src); {
-		i := indexOf(d.src[at:], q.Text, q.Case)
-		if i < 0 {
+	for at := 0; at < len(d.src); {
+		loc := pattern.FindStringIndex(d.src[at:])
+		if loc == nil {
 			break
 		}
-		s := at + i
-		e := s + len(q.Text)
+		s, e := at+loc[0], at+loc[1]
 		if q.Word && !wholeWord(d.src, s, e) {
-			at = s + 1
+			_, size := utf8.DecodeRuneInString(d.src[s:])
+			at = s + size
 			continue
 		}
 		hits = append(hits, Hit{Span: Span{s, e}, Block: d.BlockAt(s)})
@@ -60,42 +65,22 @@ func (d *Doc) ReplaceAll(q Query, text string) int {
 	return len(hits)
 }
 
-// indexOf finds needle in hay, the case its Case says, by bytes: a match of
-// a case-folded needle is the same length as the needle, as ASCII letters
-// fold within a byte, and the scripts that fold outside one are not folded
-// here at all.
-func indexOf(hay, needle string, matchCase bool) int {
-	if matchCase {
-		return strings.Index(hay, needle)
+// SearchPattern gives document and folder searches the same literal
+// matching rules. Keep both byte offsets in the original string: Unicode
+// case equivalents such as K and K can occupy different numbers of bytes.
+func SearchPattern(text string, matchCase bool) *regexp.Regexp {
+	if text == "" {
+		return nil
 	}
-	n := len(needle)
-	for i := 0; i+n <= len(hay); i++ {
-		if equalFoldAt(hay[i:i+n], needle) {
-			return i
-		}
+	pattern := regexp.QuoteMeta(text)
+	if !matchCase {
+		pattern = "(?i)" + pattern
 	}
-	return -1
-}
-
-// equalFoldAt reports whether a and b are equal but for the case of ASCII
-// letters.
-func equalFoldAt(a, b string) bool {
-	if len(a) != len(b) {
-		return false
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return nil
 	}
-	for i := 0; i < len(a); i++ {
-		x, y := a[i], b[i]
-		if 'A' <= x && x <= 'Z' {
-			x += 'a' - 'A'
-		}
-		if 'A' <= y && y <= 'Z' {
-			y += 'a' - 'A'
-		}
-		if x != y {
-			return false
-		}
-	}
-	return true
+	return re
 }
 
 // wholeWord reports whether the bytes s to e stand alone: what touches them

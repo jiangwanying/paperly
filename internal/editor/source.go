@@ -12,8 +12,9 @@ import (
 // does, or goes back to the blocks. What is written in the source reaches
 // the document as it is typed, so that a save keeps it.
 func (e *Editor) ToggleSource() {
+	e.endTyping()
 	if e.source {
-		e.doc.SetSource(e.sourceText)
+		e.sourceText = ""
 		e.source = false
 		return
 	}
@@ -47,10 +48,15 @@ func (e *Editor) sourceArea(c *ui.Context, t *ui.Theme) {
 			ranges := e.sourceRanges(e.sourceText, t.TextMuted, t.Text)
 			ranges = append(ranges, e.findRanges(e.sourceText, 0, e.highlightColor(), e.highlightColor())...)
 			ta.TextRanges(ranges...)
-			ta.OnChange(func() { e.doc.SetSource(e.sourceText) })
+			ta.OnChange(func() {
+				if e.source && e.sourceText != e.doc.Source() {
+					e.record()
+					e.doc.SetSource(e.sourceText)
+				}
+			})
 			ta.OnTextKey(func(k ui.TextKey) bool {
 				// Command-/ goes back to the blocks, as it came here.
-				if k.Key == ui.KeySlash && k.Mods&ui.Cmd != 0 {
+				if k.Key == ui.KeySlash && k.Mods&(ui.Cmd|ui.Ctrl) != 0 {
 					e.ToggleSource()
 					return true
 				}

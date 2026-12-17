@@ -24,10 +24,11 @@ type Block struct {
 
 // Doc is a document: its source, the parse of it, and its top-level blocks.
 type Doc struct {
-	src    string
-	p      *parser.Document
-	blocks []Block
-	rev    uint64
+	src      string
+	p        *parser.Document
+	blocks   []Block
+	rev      uint64
+	onChange func(string)
 }
 
 // New parses src into a document.
@@ -61,6 +62,19 @@ func (d *Doc) Block(i int) (Block, bool) {
 	return d.blocks[i], true
 }
 
+// OnChange installs the document owner's synchronous change handler.
+// It runs after the source and its parsed blocks agree.
+func (d *Doc) OnChange(fn func(string)) { d.onChange = fn }
+
+func (d *Doc) changed() {
+	d.src = d.p.Source()
+	d.rev++
+	d.refresh()
+	if d.onChange != nil {
+		d.onChange(d.src)
+	}
+}
+
 // SetSource replaces the whole source, parsing again what changed: the
 // parser bounds the change by the common prefix and suffix of the two.
 func (d *Doc) SetSource(src string) {
@@ -68,27 +82,22 @@ func (d *Doc) SetSource(src string) {
 		return
 	}
 	d.p.Set(src)
-	d.src = d.p.Source()
-	d.rev++
-	d.refresh()
+	d.changed()
 }
 
 // Replace swaps the bytes of s for text, parsing again from the block before
 // the change rather than the whole document.
 func (d *Doc) Replace(s Span, text string) {
-	if s.Start < 0 {
-		s.Start = 0
-	}
-	if s.End > len(d.src) {
-		s.End = len(d.src)
-	}
+	s.Start = min(max(0, s.Start), len(d.src))
+	s.End = min(max(0, s.End), len(d.src))
 	if s.Start > s.End {
 		s.Start, s.End = s.End, s.Start
 	}
+	if d.src[s.Start:s.End] == text {
+		return
+	}
 	d.p.Edit(s.Start, s.End, text)
-	d.src = d.p.Source()
-	d.rev++
-	d.refresh()
+	d.changed()
 }
 
 // BlockAt is the index of the block holding offset, or -1 in the blank lines
@@ -143,9 +152,18 @@ func (d *Doc) refresh() {
 			line += strings.Count(d.src[pos:b.Start], "\n")
 			pos = b.Start
 		}
+		// The parser can end a table at the last cell covered by its
+		// header. Include extra cells and the closing pipe in the editable
+		// span, or rewriting the grid leaves part of the last row behind.
+		end := b.End
+		if b.Kind == parser.Table {
+			for end < len(d.src) && d.src[end] != '\n' && d.src[end] != '\r' {
+				end++
+			}
+		}
 		d.blocks = append(d.blocks, Block{
 			Index: i,
-			Span:  Span{Start: b.Start, End: b.End},
+			Span:  Span{Start: b.Start, End: end},
 			Kind:  b.Kind,
 			Level: b.Level,
 			Line:  line,

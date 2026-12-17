@@ -74,7 +74,7 @@
   "find_none": "无结果",
   "replace_field": "替换",
   "replace_all": "全部替换",
-  "status_chars": "{n} 字",
+  "status_chars": "源码 {n} 个字符",
   "@status_chars": {
     "placeholders": {
       "n": {
@@ -168,8 +168,8 @@
   "new_folder": "新建文件夹",
   "rename": "重命名",
   "delete": "删除",
-  "confirm_delete": "移到废纸篓？",
-  "confirm_delete_detail": "“{name}”将移到废纸篓，可从 Finder 找回。",
+  "confirm_delete": "移到回收站？",
+  "confirm_delete_detail": "“{name}”将移到回收站，可从中找回。",
   "@confirm_delete_detail": {
     "placeholders": {
       "name": {
@@ -179,11 +179,33 @@
   },
   "cancel": "取消",
   "name_exists": "同名文件或文件夹已存在",
-  "unsaved_block": "文件有未保存的修改，请先保存（⌘S）后再删除",
+  "unsaved_block": "文件有未保存的修改，请先保存再删除。",
   "search_files": "搜索文件与内容",
   "search_none": "没有匹配的文件或内容",
   "search_files_n": "{n} 个文件",
   "@search_files_n": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "switch_save": "保存",
+  "switch_discard": "不保存",
+  "switch_prompt": "切换文件前要保存当前文档吗？",
+  "switch_warning": "如果选择不保存，当前文档的修改将丢失。",
+  "open_failed": "无法打开文件",
+  "rename_blocked": "文件夹中有未保存、被外部修改或已删除的文档，请处理后再重命名。",
+  "search_files_limited": "仅显示前 {n} 个文件",
+  "@search_files_limited": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "search_lines_limited": "仅显示前 {n} 行匹配结果",
+  "@search_lines_limited": {
     "placeholders": {
       "n": {
         "type": "int"

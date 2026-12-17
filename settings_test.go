@@ -3,7 +3,10 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 // Settings survive a round trip, and a broken file leaves the defaults.
@@ -81,4 +84,96 @@ func TestSettingsColors(t *testing.T) {
 	if got.Theme != "custom" || got.ThemeColors.Accent != "#123456" || got.ThemeColors.Text != "#eeeeee" {
 		t.Errorf("the theme colors came back as %+v", got.ThemeColors)
 	}
+}
+
+// The timer must own the settings as they stood at the last touch, including
+// optional booleans. Changing live fields later must not affect its write.
+func TestSaverDebouncedSnapshot(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	synctest.Test(t, func(t *testing.T) {
+		s := DefaultSettings()
+		sv := newSaver(path, s)
+		sv.touch()
+		time.Sleep(300 * time.Millisecond)
+		s.Language = "en"
+		s.Math = new(false)
+		s.ShowStatusBar = new(true)
+		sv.touch()
+		s.Language = "zh-Hans"
+		*s.Math = true
+		*s.ShowStatusBar = false
+		time.Sleep(300 * time.Millisecond)
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("saved too early: %v", err)
+		}
+		time.Sleep(201 * time.Millisecond)
+		synctest.Wait()
+		got := LoadSettings(path)
+		if got.Language != "en" || got.Math == nil || *got.Math || got.ShowStatusBar == nil || !*got.ShowStatusBar {
+			t.Fatalf("delayed write did not keep its snapshot: %+v", got)
+		}
+	})
+}
+
+func TestSettingsConcurrentWrites(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(path+".tmp", []byte("unrelated"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i := range 12 {
+		wg.Go(func() {
+			s := DefaultSettings()
+			s.ReadingSpeed = 500 + i
+			if err := SaveSettings(path, s); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if speed := LoadSettings(path).ReadingSpeed; speed < 500 || speed >= 512 {
+		t.Fatalf("incomplete settings: speed %d", speed)
+	}
+	if p, err := os.ReadFile(path + ".tmp"); err != nil || string(p) != "unrelated" {
+		t.Fatalf("unrelated temp file changed: %q, %v", p, err)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 2 {
+		t.Fatalf("files left behind: %v, %v", entries, err)
+	}
+}
+
+// Simulate an expired timer that only gets the write lock after the UI
+// has scheduled another edit or flushed the final state for quit.
+func TestSaverRejectsStaleWrites(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	synctest.Test(t, func(t *testing.T) {
+		s := DefaultSettings()
+		sv := newSaver(path, s)
+		sv.touch()
+		old := sv.pending
+		s.Theme = "dark"
+		sv.touch()
+		if err := sv.write(old); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Second)
+		if got := LoadSettings(path).Theme; got != "dark" {
+			t.Fatalf("new timer canceled: %q", got)
+		}
+
+		sv.touch()
+		old = sv.pending
+		s.LastFile = "latest.md"
+		if err := sv.flush(); err != nil {
+			t.Fatal(err)
+		}
+		if err := sv.write(old); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Second)
+		if got := LoadSettings(path).LastFile; got != "latest.md" {
+			t.Fatalf("quit state overwritten: %q", got)
+		}
+	})
 }

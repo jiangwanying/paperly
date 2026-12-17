@@ -1,6 +1,8 @@
 package editor
 
 import (
+	"image"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -27,8 +29,8 @@ func TestExportPages(t *testing.T) {
 			t.Errorf("page %d is %v", i, b)
 		}
 	}
-	if next != len(strings.Split(src, "\n\n"))-1 && next == 0 {
-		t.Errorf("no blocks were laid out")
+	if next != ex.e.doc.Len() {
+		t.Errorf("laid out %d of %d blocks", next, ex.e.doc.Len())
 	}
 }
 
@@ -67,5 +69,82 @@ func TestExportCutsBetweenBlocks(t *testing.T) {
 		if p.To <= p.From {
 			t.Errorf("page %d holds no block: %d..%d", i, p.From, p.To)
 		}
+	}
+}
+
+// Compare the ink in reading order with a single, tall reference page.
+// Counting pages alone would miss a repeated first page or a lost last row.
+func TestExportOversizedBlock(t *testing.T) {
+	for _, tc := range []struct {
+		name, src string
+		scale     float32
+	}{
+		{"paragraph", strings.Repeat("Readable words wrap here, across several lines. ", 13) + "THE END", 1},
+		{"code", "```go\n" + strings.Repeat("var n = 123\n", 23) + "// last line\n```", 2},
+		{"table", "| first | second |\n| --- | --- |\n" + strings.Repeat("| Hello | row |\n", 13) + "| last | end |\n", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const referenceHeight = 1400
+			render := func(height float32) []string {
+				t.Helper()
+				ex, err := NewExporter(tc.src, "", NewShared(), PageOptions{Width: 300, Height: height, Scale: tc.scale})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if ex.e.doc.Len() != 1 || (ex.Pages() == 1) != (height == referenceHeight) {
+					t.Fatalf("%d blocks, %d pages at height %.0f; measured %v", ex.e.doc.Len(), ex.Pages(), height, ex.e.heights)
+				}
+				var rows []string
+				for i := 0; i < ex.Pages(); i++ {
+					p := ex.Page(i)
+					if p.From != 0 || p.To != 1 {
+						t.Fatalf("unexpected blocks %d..%d", p.From, p.To)
+					}
+					img := p.Image.(*image.RGBA)
+					for y := 0; y < img.Bounds().Dy(); y++ {
+						var row []byte
+						for x := 0; x < img.Bounds().Dx(); x++ {
+							c := img.RGBAAt(x, y)
+							if min(c.R, c.G, c.B) < 150 {
+								if i > 0 && y == 0 {
+									t.Errorf("page %d starts in the middle of a line", i+1)
+								}
+								row = append(row, byte(x>>8), byte(x))
+							}
+						}
+						if len(row) > 0 {
+							rows = append(rows, string(row))
+						}
+					}
+				}
+				return rows
+			}
+			want, got := render(referenceHeight), render(147.75)
+			if len(want) == 0 || !slices.Equal(got, want) {
+				t.Fatalf("paged output differs from the reference (%d vs %d rows of ink)", len(got), len(want))
+			}
+		})
+	}
+}
+
+func TestExportLongHeadingOnce(t *testing.T) {
+	title := strings.Repeat("Heading ", 20) + "end"
+	ex, err := NewExporter("# "+title+"\n\n## Next\n", "", NewShared(), PageOptions{Width: 300, Height: 210})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ex.Pages() < 2 {
+		t.Fatal("heading should span pages")
+	}
+	var headings []PageHeading
+	for i := range ex.Pages() {
+		p := ex.Page(i)
+		if i == 0 && len(p.Heading) != 1 {
+			t.Fatal("missing first bookmark")
+		}
+		headings = append(headings, p.Heading...)
+	}
+	if !slices.Equal(headings, []PageHeading{{title, 1}, {"Next", 2}}) {
+		t.Fatalf("bookmarks: %v", headings)
 	}
 }

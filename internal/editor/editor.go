@@ -48,6 +48,8 @@ type Editor struct {
 	pending    bool   // writing a block the document does not have yet
 	at         int    // where that block goes, a byte offset in the source
 	draft      string
+	draftSpan  doc.Span // exact bytes written, including trailing markers the parser omits
+	draftRev   uint64
 	selA       int // the selection of the text input, in runes, as of the last frame
 	selB       int
 	wrote      int    // where the text just committed ends, in bytes
@@ -58,7 +60,6 @@ type Editor struct {
 
 	desc      []histEntry // what the document was, for undo
 	redoStack []snapshot  // and what undo took away, for redo
-	recAt     time.Time   // when the last step was recorded
 
 	scroll   ui.ScrollState
 	pageH    float32         // the room the page has, from the last frame
@@ -106,10 +107,12 @@ type Editor struct {
 
 // New shows d in the look sh describes.
 func New(d *doc.Doc, sh *Shared) *Editor {
-	return &Editor{doc: d, sh: sh, active: -1, scrollTo: -1, pageH: 600, caret: -1,
+	e := &Editor{doc: d, sh: sh, active: -1, scrollTo: -1, pageH: 600, caret: -1,
 		itemLine: -1, itemCaret: -1, lastBlock: -1,
 		tops: map[int]float32{}, marked: map[int]string{}, heights: map[int]float32{},
 		tbl: table{focusR: -1, focusC: -1}}
+	d.OnChange(e.documentChanged)
+	return e
 }
 
 // Attach gives the editor the window that shows it and the document it
@@ -119,15 +122,32 @@ func (e *Editor) Attach(win *mygo.Window, file *mygo.Document[string]) {
 	e.win, e.file = win, file
 }
 
-// Reload shows the file's text again, as after a revert or a change made by
-// another app. A block being edited is left as it was: the user's own work
-// is not thrown away by a background change.
-func (e *Editor) Reload(src string) {
-	if e.editing() {
-		return
+// documentChanged is the common path for typing, structural edits and
+// history. MyGo saves and backs up the content passed to Set, including
+// changes in a block that has not been committed yet.
+func (e *Editor) documentChanged(src string) {
+	if e.file != nil && e.file.Content() != src {
+		e.file.Set(src)
 	}
-	e.doc.SetSource(src)
+	if e.source {
+		e.sourceText = src
+	}
 	e.refind()
+}
+
+// Reload follows a revert or a disk change accepted by MyGo. A dirty
+// document is handled by MyGo's conflict resolution before this callback.
+func (e *Editor) Reload(src string) {
+	e.Cancel()
+	e.desc, e.redoStack = nil, nil
+	e.caret, e.selA, e.selB = -1, 0, 0
+	e.scrollTo, e.lastBlock = -1, -1
+	clear(e.heights)
+	clear(e.tops)
+	e.doc.SetSource(src)
+	if e.source {
+		e.sourceText = src
+	}
 }
 
 // Path is the file the editor shows, or empty when it has none.
@@ -167,7 +187,7 @@ func (e *Editor) Activate(i int) {
 	}
 	e.active, e.pending = i, false
 	e.lastBlock = i
-	e.draft = strings.TrimRight(e.doc.Source()[b.Start:b.End], "\n")
+	e.loadDraft(b)
 	e.itemLine, e.lineDraft, e.itemCaret = -1, "", -1
 	e.resetTable()
 	if b.Kind == parser.Table {
@@ -176,6 +196,25 @@ func (e *Editor) Activate(i int) {
 	if e.itemsMode() {
 		e.itemLine, e.lineDraft, e.itemCaret = 0, linesOf(e.draft)[0], 0
 	}
+}
+
+// loadDraft keeps line endings that belong to the file outside the input.
+func (e *Editor) loadDraft(b doc.Block) {
+	e.draft = strings.TrimRight(e.doc.Source()[b.Start:b.End], "\r\n")
+	e.trackDraft(b.Start)
+}
+
+func (e *Editor) trackDraft(start int) {
+	e.draftSpan = doc.Span{Start: start, End: start + len(e.draft)}
+	e.draftRev = e.doc.Revision()
+}
+
+func (e *Editor) editSpan(b doc.Block) doc.Span {
+	// Leading indentation can move the parsed start inside the draft.
+	if e.draftRev == e.doc.Revision() && e.draftSpan.Start <= b.Start && b.Start < e.draftSpan.End {
+		return e.draftSpan
+	}
+	return b.Span
 }
 
 // StartParagraph writes a new block after the last one, as a click in the
@@ -287,6 +326,7 @@ func (e *Editor) startAt(at int) {
 
 // Cancel drops the block being written.
 func (e *Editor) Cancel() {
+	e.draftSpan = doc.Span{}
 	e.active, e.pending, e.draft = -1, false, ""
 	e.resetItem()
 	e.resetTable()
@@ -296,21 +336,21 @@ func (e *Editor) Cancel() {
 // the block being written, so that the file is never behind the screen: a
 // save while writing keeps what was written.
 func (e *Editor) sync() {
-	e.record()
 	if e.pending {
 		if strings.TrimSpace(e.draft) == "" {
 			return
 		}
+		e.record()
 		out, start := insertBlock(e.doc.Source(), e.at, e.draft)
 		e.doc.SetSource(out)
+		e.trackDraft(start)
 		e.wrote = start + len(e.draft)
 		e.pending = false
-		if idx := e.doc.BlockAt(start); idx >= 0 {
-			e.active = idx
-		} else {
-			e.active = -1
+		e.active = e.doc.BlockAt(start)
+		if e.active < 0 {
+			// The first bytes can be indentation outside the parsed block.
+			e.active = e.doc.BlockAt(e.wrote - 1)
 		}
-		e.refind()
 		return
 	}
 	if e.active < 0 {
@@ -320,6 +360,11 @@ func (e *Editor) sync() {
 	if !ok {
 		return
 	}
+	span := e.editSpan(b)
+	if e.doc.Source()[span.Start:span.End] == e.draft {
+		return
+	}
+	e.record()
 	// An empty block is one the parser holds as nothing — a heading whose #
 	// was deleted again. Its room in the source goes with it, and writing
 	// goes on in a fresh paragraph here.
@@ -341,31 +386,15 @@ func (e *Editor) sync() {
 		e.doc.SetSource(src[:prevEnd] + sep + src[nextStart:])
 		e.active, e.pending, e.at = -1, true, prevEnd
 		e.resetItem()
-		e.refind()
 		return
 	}
-	// The parser holds less than the draft while a line it has no room for
-	// is being written — an empty "2. " or "> " under a list or a quote:
-	// the room it dropped goes with the draft, so that writing replaces it
-	// whole instead of leaving it behind.
-	span := b.Span
-	// The writer's block is the last one: whatever trails it — the room a
-	// deleted line left, a stray mark the parser set apart — is theirs to
-	// replace with what the draft holds.
-	if e.active == e.doc.Len()-1 {
-		span.End = len(e.doc.Source())
-	}
-	if n := len(e.draft); n > span.End-span.Start {
-		end := b.Start + n
-		if end > len(e.doc.Source()) {
-			end = len(e.doc.Source())
-		}
-		if end >= span.End && e.doc.Source()[span.End:end] == e.draft[span.End-b.Start:span.End-b.Start+end-span.End] {
-			span.End = end
-		}
-	}
 	e.doc.Replace(span, e.draft)
-	e.refind()
+	e.trackDraft(span.Start)
+	if e.draft == "" {
+		e.active, e.pending, e.at = -1, true, span.Start
+		e.resetItem()
+		return
+	}
 	nb, ok := e.doc.Block(e.active)
 	if !ok {
 		// The block went away with its text: keep writing where it was, as
@@ -382,33 +411,28 @@ func (e *Editor) sync() {
 		// for is still being written — an empty "2. " or "> " under a list
 		// or a quote: keep writing, and the text that follows makes the
 		// line a real one.
-		if end := b.Start + len(e.draft); end >= nb.End && end <= len(e.doc.Source()) &&
-			e.doc.Source()[nb.End:end] == e.draft[nb.End-b.Start:] {
+		end := e.draftSpan.End
+		if nb.End <= end {
 			return
 		}
 		// The text became more than one block, or joined its neighbour: the
 		// block the caret is in now is the one holding the end of it, and
 		// that is where writing goes on.
-		end := b.Start + len(e.draft)
-		if idx := e.doc.BlockAt(end - 1); idx >= 0 && end > b.Start {
+		if idx := e.doc.BlockAt(end - 1); idx >= 0 && end > span.Start {
 			last, _ := e.doc.Block(idx)
 			if idx != e.active {
 				e.active = idx
-				e.draft = strings.TrimRight(e.doc.Source()[last.Start:last.End], "\n")
+				e.loadDraft(last)
 				e.resyncItem()
 				return
 			}
-			// The block holds more than what was written — the room a
-			// deleted line left, or a mark the parser set apart, came
-			// back with it. What the writer holds is the truth: the rest
-			// goes, or it would be adopted as the text they typed.
-			e.doc.Replace(last.Span, strings.TrimRight(e.draft, "\n"))
-			e.refind()
+			// If the parser joined adjacent text, leave the neighbour
+			// untouched. Future edits replace only the bytes we wrote.
 			return
 		}
 		// The text ended in blank lines, as two Returns at the end do: the
 		// next character starts a paragraph right there.
-		e.active, e.pending, e.at, e.draft = -1, true, b.Start+len(e.draft), ""
+		e.active, e.pending, e.at, e.draft = -1, true, end, ""
 		e.wrote = e.at
 		e.resetItem()
 	}
@@ -418,36 +442,28 @@ func (e *Editor) sync() {
 // again from the block before the change. A new block with nothing in it is
 // dropped rather than added.
 func (e *Editor) Commit() {
-	e.record()
+	defer e.endTyping()
 	if e.pending {
 		text := strings.TrimSpace(e.draft)
-		at := e.at
-		e.pending, e.draft = false, ""
-		e.resetItem()
-		if text == "" {
-			e.refind()
-			return
+		if text != "" {
+			e.record()
+			out, start := insertBlock(e.doc.Source(), e.at, text)
+			e.doc.SetSource(out)
+			e.wrote = start + len(text)
 		}
-		out, start := insertBlock(e.doc.Source(), at, text)
-		e.doc.SetSource(out)
-		e.wrote = start + len(text)
-		e.refind()
+		e.Cancel()
 		return
 	}
-	if e.active < 0 {
-		return
+	if b, ok := e.doc.Block(e.active); ok {
+		span := e.editSpan(b)
+		text := e.draft
+		if e.doc.Source()[span.Start:span.End] != text {
+			e.record()
+			e.doc.Replace(span, text)
+		}
+		e.wrote = span.Start + len(text)
 	}
-	b, ok := e.doc.Block(e.active)
-	text := strings.TrimRight(e.draft, "\n")
-	e.active, e.draft = -1, ""
-	e.resetItem()
-	e.resetTable()
-	if !ok {
-		return
-	}
-	e.doc.Replace(b.Span, text)
-	e.wrote = b.Start + len(text)
-	e.refind()
+	e.Cancel()
 }
 
 // insertBlock puts text into src as a paragraph of its own at the byte at,
@@ -542,7 +558,7 @@ func (e *Editor) splitAtCaret() {
 			e.doc.Replace(doc.Span{Start: cut, End: b.Start + le}, "")
 			e.active, e.pending, e.at, e.draft = -1, true, cut, ""
 			e.resetItem()
-			e.refind()
+
 			return
 		}
 		next := nextMark(kind, quote, mark, num)
@@ -600,7 +616,6 @@ func (e *Editor) blankLine() {
 	e.record()
 	e.doc.SetSource(src[:at] + strings.Repeat("\n", add) + src[at:])
 	e.at = at + add
-	e.refind()
 }
 
 // snapshot is the editor as it was before a change: the document, and where
@@ -625,6 +640,13 @@ func (e *Editor) snapshot() snapshot {
 	return snapshot{src: e.doc.Source(), active: e.active, pending: e.pending, at: e.at}
 }
 
+// endTyping separates a command or a mode switch from a run of typing.
+func (e *Editor) endTyping() {
+	if n := len(e.desc); n > 0 {
+		e.desc[n-1].when = time.Time{}
+	}
+}
+
 // record keeps the state before a change, so that undo can put it back. Steps
 // of the same block in a row are one step, so that a word typed is undone at
 // once rather than a letter at a time.
@@ -632,7 +654,10 @@ func (e *Editor) record() {
 	n := e.snapshot()
 	if k := len(e.desc); k > 0 {
 		last := &e.desc[k-1]
-		if last.block == n.active && time.Since(last.when) < 900*time.Millisecond {
+		// Saving ends a typing group, even when the writer immediately
+		// continues in the same field. Undo can then return to disk.
+		if last.block == n.active && time.Since(last.when) < 900*time.Millisecond &&
+			(e.file == nil || e.file.IsEdited() || last.src == n.src) {
 			last.when = time.Now()
 			e.redoStack = e.redoStack[:0]
 			return
@@ -677,27 +702,24 @@ func (e *Editor) Redo() {
 // restore puts the document and the writing back as s has them: the block
 // being written shows its text again, from the restored source.
 func (e *Editor) restore(s snapshot) {
-	if s.src != e.doc.Source() {
-		e.doc.SetSource(s.src)
+	e.endTyping()
+	e.Cancel()
+	e.caret, e.selA, e.selB = -1, 0, 0
+	e.doc.SetSource(s.src)
+	if e.source {
+		return
 	}
-	e.active, e.pending, e.at = s.active, s.pending, s.at
-	e.draft = ""
-	if e.active >= 0 {
-		if b, ok := e.doc.Block(e.active); ok {
-			e.draft = strings.TrimRight(e.doc.Source()[b.Start:b.End], "\n")
-		} else {
-			e.active = -1
-		}
+	if s.pending {
+		e.startAt(s.at)
+	} else if s.active >= 0 {
+		e.Activate(s.active)
 	}
-	e.selA = doc.RuneOffset(e.draft, len(e.draft))
-	e.selB = e.selA
-	e.resyncItem()
+	e.selA = doc.RuneLen(e.draft)
 	if e.itemLine >= 0 {
 		e.selA = doc.RuneLen(e.lineDraft)
-		e.selB = e.selA
 		e.itemCaret = e.selA
 	}
-	e.refind()
+	e.selB = e.selA
 }
 
 // DeleteBlock takes a block out of the document, and the blank lines around
@@ -715,7 +737,7 @@ func (e *Editor) DeleteBlock(i int) {
 	if !ok {
 		return
 	}
-	if e.active == i || e.pending {
+	if e.active >= i || e.pending {
 		e.Cancel()
 	}
 	src := e.doc.Source()
@@ -729,9 +751,10 @@ func (e *Editor) DeleteBlock(i int) {
 			s.Start--
 		}
 	}
+	e.endTyping()
 	e.record()
 	e.doc.Replace(s, "")
-	e.refind()
+	e.endTyping()
 }
 
 // The commands of the menu bar and the context menu. Those that rewrite a
@@ -769,7 +792,7 @@ func (e *Editor) Underline() { e.markPair("<u>", "</u>") }
 func (e *Editor) Link()      { e.markPair("[", "](url)") }
 
 func (e *Editor) markPair(open, close string) {
-	if !e.editing() {
+	if !e.editing() || e.tbl.on {
 		return
 	}
 	nt, a, b := doc.WrapPair(e.draft, e.selInDraftA(), e.selInDraftB(), open, close)
@@ -787,7 +810,7 @@ func (e *Editor) PromoteHeading() { e.apply(doc.PromoteHeading) }
 func (e *Editor) DemoteHeading()  { e.apply(doc.DemoteHeading) }
 
 func (e *Editor) mark(m string) {
-	if !e.editing() {
+	if !e.editing() || e.tbl.on {
 		return
 	}
 	nt, _, b := doc.Wrap(e.draft, e.selInDraftA(), e.selInDraftB(), m)
@@ -797,12 +820,12 @@ func (e *Editor) mark(m string) {
 
 // apply rewrites the block being written.
 func (e *Editor) apply(fn func(string) string) {
-	if e.editing() {
+	if e.editing() && !e.tbl.on {
+		e.endTyping()
 		e.draft = fn(e.draft)
-		if e.itemLine >= 0 {
-			e.sync()
-			e.resyncItem()
-		}
+		e.sync()
+		e.resyncItem()
+		e.endTyping()
 	}
 }
 
@@ -826,31 +849,31 @@ func (e *Editor) selInDraftB() int {
 // the caret it names moves into the item that now holds it, and the
 // document takes the draft at once.
 func (e *Editor) afterItemEdit(endRune int) {
-	if e.itemLine < 0 {
-		return
-	}
+	e.endTyping()
 	e.caret = endRune
 	e.refocusItem()
 	e.sync()
 	e.resyncItem()
+	e.endTyping()
 }
 
 // applyTo rewrites block i, whether it is being written or not.
 func (e *Editor) applyTo(i int, fn func(string) string) {
 	if i < 0 || e.active == i {
-		if e.editing() {
-			e.draft = fn(e.draft)
-		}
+		e.apply(fn)
 		return
 	}
 	b, ok := e.doc.Block(i)
 	if !ok {
 		return
 	}
-	e.record()
-	src := strings.TrimRight(e.doc.Source()[b.Start:b.End], "\n")
-	e.doc.Replace(b.Span, fn(src))
-	e.refind()
+	src := e.doc.Source()[b.Start:b.End]
+	if text := fn(src); text != src {
+		e.endTyping()
+		e.record()
+		e.doc.Replace(b.Span, text)
+		e.endTyping()
+	}
 }
 
 // ToggleSidebar shows the panel at the left, or hides it.
@@ -1128,7 +1151,7 @@ func (e *Editor) backspaceBlank() bool {
 		e.record()
 		e.doc.SetSource(src[:at-1] + src[at:])
 		e.at = at - 1
-		e.refind()
+
 		return true
 	}
 	// The separation between the neighbours is all that is left above the
@@ -1143,10 +1166,10 @@ func (e *Editor) backspaceBlank() bool {
 		}
 		e.pending = false
 		e.active = above
-		e.draft = strings.TrimRight(e.doc.Source()[b.Start:b.End], "\n")
+		e.loadDraft(b)
 		e.caret = doc.RuneOffset(e.draft, len(e.draft))
 		e.refocusItem()
-		e.refind()
+
 		return true
 	}
 	if at > 0 && src[at-1] == '\n' {
@@ -1154,7 +1177,7 @@ func (e *Editor) backspaceBlank() bool {
 		e.record()
 		e.doc.SetSource(src[:at-1] + src[at:])
 		e.at = at - 1
-		e.refind()
+
 		return true
 	}
 	return false

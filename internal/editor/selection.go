@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -43,7 +44,12 @@ func (e *Editor) selectable(col ui.Element) ui.Element {
 func (e *Editor) copySelection(parts []ui.SelectedText) transfer.Data {
 	src := e.doc.Source()
 	var segs []mdSeg
-	at := 0
+	for _, p := range parts {
+		if strings.ContainsRune(p.Text, objectChar) {
+			segs = e.selectionSegments(parts)
+			break
+		}
+	}
 	var b strings.Builder
 	for i, p := range parts {
 		if i > 0 {
@@ -52,13 +58,8 @@ func (e *Editor) copySelection(parts []ui.SelectedText) transfer.Data {
 			b.WriteString("\n\n")
 		}
 		text := partText(p)
-		if strings.ContainsRune(text, objectChar) {
-			if segs == nil {
-				segs = e.sourceSegments()
-			}
-			var k int
-			text, k = withSources(src, segs, p, at)
-			at = k + 1
+		if segs != nil && strings.ContainsRune(text, objectChar) {
+			text = withSources(src, segs[i], p)
 		}
 		b.WriteString(text)
 	}
@@ -69,36 +70,25 @@ func (e *Editor) copySelection(parts []ui.SelectedText) transfer.Data {
 const objectChar = '\uFFFC'
 
 // withSources is a part's text with each formula it holds written as its
-// source, $…$, and the paragraph it was found in, for the parts that follow
-// to be looked for after it. A part no paragraph shows keeps its text.
-func withSources(src string, segs []mdSeg, p ui.SelectedText, from int) (string, int) {
-	i := -1
-	for k := from; k < len(segs); k++ {
-		if segs[k].text == p.Text {
-			i = k
-			break
-		}
-	}
-	if i < 0 {
-		return partText(p), from
-	}
+// source, $…$, from the paragraph the selection was matched to.
+func withSources(src string, seg mdSeg, p ui.SelectedText) string {
 	r := []rune(p.Text)
 	a := min(max(p.Start, 0), len(r))
 	z := min(max(p.End, 0), len(r))
 	var b strings.Builder
 	for k := a; k < z; k++ {
-		if r[k] != objectChar || k+1 >= len(segs[i].at) {
+		if r[k] != objectChar || k+1 >= len(seg.at) {
 			b.WriteRune(r[k])
 			continue
 		}
-		start := segs[i].at[k]
-		end := min(segs[i].end[k], len(src))
+		start := seg.at[k]
+		end := min(seg.end[k], len(src))
 		if start < 0 || start >= end {
 			continue
 		}
 		b.WriteString(src[start:end])
 	}
-	return b.String(), i
+	return b.String()
 }
 
 // partText is the text a part of a selection holds: its offsets count
@@ -118,21 +108,42 @@ func partText(p ui.SelectedText) string {
 // ends, with the marks the page keeps out of sight between them — the
 // asterisks, the links' addresses, the list's dashes.
 func (e *Editor) markSelection(parts []ui.SelectedText) (string, bool) {
-	segs := e.sourceSegments()
-	if len(segs) == 0 || len(parts) == 0 {
+	segs := e.selectionSegments(parts)
+	if len(segs) == 0 {
 		return "", false
 	}
 	src := e.doc.Source()
 	first, last := parts[0], parts[len(parts)-1]
-	i, from := findSegment(segs, 0, first.Text, first.Start)
-	if i < 0 {
+	start, end := segs[0].at, segs[len(segs)-1].at
+	if first.Start < 0 || first.Start >= len(start) || last.End < 0 || last.End >= len(end) {
 		return "", false
 	}
-	_, to := findSegment(segs, i, last.Text, last.End)
-	if to < from {
+	from, to := start[first.Start], end[last.End]
+	if from < 0 || to <= from || to > len(src) || !utf8.ValidString(src[from:to]) {
 		return "", false
 	}
 	return strings.TrimRight(src[from:to], " \t\n"), true
+}
+
+// Match all the selected paragraphs in order. Equal endpoints may enclose
+// different text, and two paragraphs that read alike can have different
+// links or formulas. If the whole run is ambiguous, keep plain copy only.
+func (e *Editor) selectionSegments(parts []ui.SelectedText) []mdSeg {
+	if len(parts) == 0 {
+		return nil
+	}
+	segs := e.sourceSegments()
+	var match []mdSeg
+	for i := 0; i+len(parts) <= len(segs); i++ {
+		run := segs[i : i+len(parts)]
+		if slices.EqualFunc(run, parts, func(s mdSeg, p ui.SelectedText) bool { return s.text == p.Text }) {
+			if match != nil {
+				return nil
+			}
+			match = run
+		}
+	}
+	return match
 }
 
 // sourceSegments are the paragraphs of the page as its source reads: the
@@ -150,7 +161,11 @@ func (e *Editor) sourceSegments() []mdSeg {
 		// The same syntax the page reads: a formula between single dollars
 		// is one object there, and has to be one here for its source to be
 		// found.
-		d := parser.New(parser.Default | parser.ExtDollarMath)
+		ext := parser.Default
+		if e.sh.Math {
+			ext |= parser.ExtDollarMath
+		}
+		d := parser.New(ext)
 		d.Set(text)
 		for k := 0; k < d.Len(); k++ {
 			pb := d.Block(k)
@@ -225,27 +240,6 @@ func segmentOf(src string, base int, inls []parser.Inline) (mdSeg, bool) {
 	}
 	at = append(at, ends[len(ends)-1])
 	return mdSeg{text: text.String(), at: at, end: ends}, true
-}
-
-// lastRune is the last rune of s, which is not empty.
-func lastRune(s string) rune {
-	r := []rune(s)
-	return r[len(r)-1]
-}
-
-// findSegment is the paragraph at or after from that shows text, and the
-// source byte the rune at stands at — the selection's start in the first
-// part, its end in the last. It is -1 for a text no paragraph shows, as the
-// source of a code block or a rule.
-func findSegment(segs []mdSeg, from int, text string, at int) (int, int) {
-	for i := from; i < len(segs); i++ {
-		if segs[i].text != text {
-			continue
-		}
-		at = min(max(at, 0), len(segs[i].at)-1)
-		return i, segs[i].at[at]
-	}
-	return -1, 0
 }
 
 // selectMenu is the menu of the page while it selects: the text under the

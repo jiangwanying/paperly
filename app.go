@@ -1,13 +1,10 @@
 package main
 
 import (
+	"errors"
 	"fmt"
-	"log"
 	"os"
-	"os/exec"
-	"paperly/locales"
-	"runtime"
-	"strconv"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -15,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"paperly/internal/editor"
+	"paperly/locales"
 )
 
 // App is what every window shares: the documents, the settings, and the
@@ -24,13 +22,14 @@ type App struct {
 	set    *Settings
 	saver  *saver
 
-	findWell    ui.Color           // the search color the settings' well shows, whole
-	prefs       *mygo.Window       // the preferences window, while it is open
-	about       *mygo.Window       // the about panel, while it is open
-	trash       func(string) error // the wastebasket, which a test takes in hand
-	prefsParent *mygo.Window       // the window it was opened from
-	prefsTab    string             // the category it shows
-	prefsFilter string             // what its search field holds
+	findWell    ui.Color              // the search color the settings' well shows, whole
+	prefs       *mygo.Window          // the preferences window, while it is open
+	about       *mygo.Window          // the about panel, while it is open
+	switching   map[*mygo.Window]bool // UI thread, one switch per window
+	trash       func(string) error    // the wastebasket, which a test takes in hand
+	prefsParent *mygo.Window          // the window it was opened from
+	prefsTab    string                // the category it shows
+	prefsFilter string                // what its search field holds
 
 	mu   sync.Mutex
 	docs *mygo.Documents[string]
@@ -50,6 +49,7 @@ func NewApp(set *Settings, settingsPath string) *App {
 	sh.ShowStatusBar = set.ShowStatusBar == nil || *set.ShowStatusBar
 	sh.Folder = set.Folder
 	sh.WrapCode = set.WrapCode
+	sh.Math = set.Math == nil || *set.Math
 	sh.ImageDir = set.ImageDir
 	sh.ImagePath = set.ImagePath
 	sh.PasteImage = set.PasteImage
@@ -75,12 +75,16 @@ func NewApp(set *Settings, settingsPath string) *App {
 		sh.Side = editor.SideOutline
 	}
 	a := &App{
-		shared:   sh,
-		set:      set,
-		saver:    newSaver(settingsPath, set),
-		wins:     map[*mygo.Window]*editor.Editor{},
-		findWell: editor.Opaque(sh.FindCustom),
-		trash:    moveToTrash,
+		shared:    sh,
+		set:       set,
+		saver:     newSaver(settingsPath, set),
+		wins:      map[*mygo.Window]*editor.Editor{},
+		findWell:  editor.Opaque(sh.FindCustom),
+		switching: make(map[*mygo.Window]bool),
+		trash:     mygo.Shell.TrashItem,
+	}
+	sh.OpenAnchor = func(_ *mygo.Window, path, anchor string) {
+		go a.openFileTarget(path, 0, anchor)
 	}
 	// The folder the file panel shows is remembered too.
 	sh.OnFolderChange = func() {
@@ -120,44 +124,6 @@ func (a *App) rebuildNative() {
 	}
 }
 
-// switchTo shows a file in the window it was asked from, as Typora does: the
-// window closes as if its close button were clicked — asking to save what
-// was written there — and the file takes its place. A close the user cancels
-// leaves the window, and opens nothing.
-func (a *App) switchTo(win *mygo.Window, path string) {
-	a.mu.Lock()
-	docs := a.docs
-	a.mu.Unlock()
-	if docs == nil {
-		return
-	}
-	if win == nil || a.set.OpenInNewWindow {
-		a.openFile(path)
-		return
-	}
-	d := docs.ForWindow(win)
-	if d == nil || d.State().Path == path {
-		return
-	}
-	// The window reports its closing before the app counts the windows left,
-	// so the one that takes its place is up in time.
-	win.OnClosed(func() { a.openFile(path) })
-	win.Close()
-}
-
-// openFile opens a file in a window of its own, as the file list does.
-func (a *App) openFile(path string) {
-	a.mu.Lock()
-	docs := a.docs
-	a.mu.Unlock()
-	if docs == nil {
-		return
-	}
-	if _, err := docs.Open(path); err != nil {
-		log.Printf("open %s: %v", path, err)
-	}
-}
-
 // Editor is the editor of a window, or nil. Menu commands come with the
 // window they act on; a menu item chosen while no window has the focus, as
 // on macOS with every window closed, falls back to the last one.
@@ -165,14 +131,11 @@ func (a *App) Editor(win *mygo.Window) *editor.Editor {
 	if win == nil {
 		win = mygo.FocusedWindow()
 	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	if win == nil {
 		win = a.last
 	}
-	if win == nil {
-		return nil
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
 	return a.wins[win]
 }
 
@@ -187,6 +150,7 @@ func (a *App) unregister(win *mygo.Window) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	delete(a.wins, win)
+	delete(a.switching, win)
 	if a.last == win {
 		a.last = nil
 	}
@@ -221,12 +185,21 @@ func (a *App) openFolder(_ *mygo.MenuItem, win *mygo.Window) {
 			Directory: true,
 			Message:   locales.ChooseFolder(),
 		})
-		if err != nil || len(paths) == 0 {
+		if err != nil {
+			showFileError(win, locales.OpenFailed(), err)
 			return
 		}
-		a.shared.SetFolder(paths[0])
+		if len(paths) == 0 {
+			return
+		}
 		if win != nil {
-			win.Update(func() {})
+			win.Update(func() {
+				if !win.IsDestroyed() {
+					a.shared.SetFolder(paths[0])
+				}
+			})
+		} else {
+			mygo.RunOnMain(func() { a.shared.SetFolder(paths[0]) })
 		}
 	}()
 }
@@ -247,47 +220,75 @@ func (a *App) lastPath() string {
 // trash and closes those windows, and the hits of the folder's search open
 // at the line they found.
 
-// renameFile renames a file or a folder of the panel on the disk, and
-// brings the windows that show it along: what was written there but not
-// saved goes to the new path, and each window takes the file again there.
-// A name the folder has already says so, and nothing moves.
+// renameFile lets MyGo move a live document in place, retaining the undo
+// history, change tracking and recovery copy. A directory move has no such
+// API. Only clean documents can be reopened safely under their new names.
 func (a *App) renameFile(oldPath, newPath string) error {
-	if _, err := os.Stat(newPath); err == nil {
-		return fmt.Errorf("%s", locales.NameExists())
+	var open []fileDocument
+	if a.docs != nil {
+		for _, d := range a.docs.Documents() {
+			open = append(open, d)
+		}
+	}
+	return renameInTree(oldPath, newPath, open, func(path string) error {
+		_, err := a.docs.Open(path)
+		return err
+	})
+}
+
+func renameInTree(oldPath, newPath string, open []fileDocument, reopen func(string) error) error {
+	if filepath.Dir(oldPath) != filepath.Dir(newPath) {
+		return os.ErrInvalid
+	}
+	// Stat would overlook an existing symlink whose target no longer exists.
+	if _, err := os.Lstat(newPath); err == nil {
+		return errors.New(locales.NameExists())
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	var exact fileDocument
+	var children []fileDocument
+	for _, d := range open {
+		st := d.State()
+		// A missing file can still have an open buffer at the destination.
+		if underPath(st.Path, newPath) {
+			return errors.New(locales.NameExists())
+		}
+		if st.Path == oldPath {
+			if st.Conflict || st.Deleted {
+				return mygo.ErrDocumentChanged
+			}
+			exact = d
+		} else if underPath(st.Path, oldPath) {
+			if st.Edited || st.Conflict || st.Deleted {
+				return errors.New(locales.RenameBlocked())
+			}
+			children = append(children, d)
+		}
+	}
+	if exact != nil {
+		return exact.Rename(filepath.Base(newPath))
 	}
 	if err := os.Rename(oldPath, newPath); err != nil {
 		return err
 	}
-	a.mu.Lock()
-	docs := a.docs
-	a.mu.Unlock()
-	if docs == nil {
-		return nil
-	}
-	var first error
-	for _, d := range docs.Documents() {
-		st := d.State()
-		np := renamedPath(st.Path, oldPath, newPath)
-		if np == "" {
+	var failures []error
+	for _, d := range children {
+		old := d.State().Path
+		path := renamedPath(old, oldPath, newPath)
+		if path == "" {
+			continue // already moved by the file watcher
+		}
+		if err := reopen(path); err != nil {
+			failures = append(failures, err)
 			continue
 		}
-		if st.Edited {
-			// What was written reaches the new path before the window
-			// closes, so that nothing is left behind on the old one.
-			if err := os.WriteFile(np, []byte(d.Content()), 0o644); err != nil && first == nil {
-				first = err
-			}
-		}
-		// The document now reads as its file does: the window closes
-		// without asking, and the file opens again at its new name.
-		d.SetEdited(false)
-		w := d.Window()
-		if w != nil {
-			w.OnClosed(func() { a.openFile(np) })
-			w.Close()
+		// Opening a window can process events, including typing in the old one.
+		if st := d.State(); st.Path == old && !st.Edited && !st.Conflict {
+			d.Close()
 		}
 	}
-	return first
+	return errors.Join(failures...)
 }
 
 // renamedPath is where a document goes when the file or the folder it was
@@ -313,7 +314,7 @@ func (a *App) deleteFile(path string) error {
 	if docs != nil {
 		for _, d := range docs.Documents() {
 			st := d.State()
-			if st.Edited && underPath(st.Path, path) {
+			if (st.Edited || st.Conflict) && underPath(st.Path, path) {
 				return fmt.Errorf("%s", locales.UnsavedBlock())
 			}
 		}
@@ -336,51 +337,4 @@ func (a *App) deleteFile(path string) error {
 // underPath tells whether path is dir itself or a file of it.
 func underPath(path, dir string) bool {
 	return path == dir || strings.HasPrefix(path, dir+string(os.PathSeparator))
-}
-
-// moveToTrash moves a file or a folder to the wastebasket of the system,
-// from which it can be brought back.
-func moveToTrash(path string) error {
-	switch runtime.GOOS {
-	case "darwin":
-		script := fmt.Sprintf(`tell application "Finder" to delete POSIX file %s`, strconv.Quote(path))
-		return exec.Command("osascript", "-e", script).Run()
-	case "windows":
-		st, err := os.Stat(path)
-		if err != nil {
-			return err
-		}
-		p := strings.ReplaceAll(path, "'", "''")
-		verb := "DeleteFile"
-		if st.IsDir() {
-			verb = "DeleteDirectory"
-		}
-		ps := fmt.Sprintf("Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::%s('%s', 'OnlyErrorDialogs', 'SendToRecycleBin')", verb, p)
-		return exec.Command("powershell", "-NoProfile", "-Command", ps).Run()
-	}
-	return fmt.Errorf("%s", "trash: this platform is not written yet")
-}
-
-// openFileAt opens a file and brings a line of it to view, as a hit of the
-// folder's search does.
-func (a *App) openFileAt(path string, line int) {
-	a.mu.Lock()
-	docs := a.docs
-	a.mu.Unlock()
-	if docs == nil {
-		return
-	}
-	d, err := docs.Open(path)
-	if err != nil {
-		log.Printf("open %s: %v", path, err)
-		return
-	}
-	if w := d.Window(); w != nil {
-		a.mu.Lock()
-		ed := a.wins[w]
-		a.mu.Unlock()
-		if ed != nil {
-			ed.JumpTo(line)
-		}
-	}
 }

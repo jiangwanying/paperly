@@ -784,11 +784,11 @@ func (msgs Messages) ReplaceAll() string {
 	return Catalog.Format(msgs.locale, "replace_all", nil)
 }
 
-// StatusChars says "{n} 字"
+// StatusChars says "源码 {n} 个字符"
 // in the language the app shows.
 func StatusChars(n int) string { return In(i18n.Locale()).StatusChars(n) }
 
-// StatusChars says "{n} 字"
+// StatusChars says "源码 {n} 个字符"
 // in the language of msgs.
 func (msgs Messages) StatusChars(n int) string {
 	return Catalog.Format(msgs.locale, "status_chars", map[string]any{"n": n})
@@ -1484,21 +1484,21 @@ func (msgs Messages) Delete() string {
 	return Catalog.Format(msgs.locale, "delete", nil)
 }
 
-// ConfirmDelete says "移到废纸篓？"
+// ConfirmDelete says "移到回收站？"
 // in the language the app shows.
 func ConfirmDelete() string { return In(i18n.Locale()).ConfirmDelete() }
 
-// ConfirmDelete says "移到废纸篓？"
+// ConfirmDelete says "移到回收站？"
 // in the language of msgs.
 func (msgs Messages) ConfirmDelete() string {
 	return Catalog.Format(msgs.locale, "confirm_delete", nil)
 }
 
-// ConfirmDeleteDetail says "“{name}”将移到废纸篓，可从 Finder 找回。"
+// ConfirmDeleteDetail says "“{name}”将移到回收站，可从中找回。"
 // in the language the app shows.
 func ConfirmDeleteDetail(name string) string { return In(i18n.Locale()).ConfirmDeleteDetail(name) }
 
-// ConfirmDeleteDetail says "“{name}”将移到废纸篓，可从 Finder 找回。"
+// ConfirmDeleteDetail says "“{name}”将移到回收站，可从中找回。"
 // in the language of msgs.
 func (msgs Messages) ConfirmDeleteDetail(name string) string {
 	return Catalog.Format(msgs.locale, "confirm_delete_detail", map[string]any{"name": name})
@@ -1524,11 +1524,11 @@ func (msgs Messages) NameExists() string {
 	return Catalog.Format(msgs.locale, "name_exists", nil)
 }
 
-// UnsavedBlock says "文件有未保存的修改，请先保存（⌘S）后再删除"
+// UnsavedBlock says "文件有未保存的修改，请先保存再删除。"
 // in the language the app shows.
 func UnsavedBlock() string { return In(i18n.Locale()).UnsavedBlock() }
 
-// UnsavedBlock says "文件有未保存的修改，请先保存（⌘S）后再删除"
+// UnsavedBlock says "文件有未保存的修改，请先保存再删除。"
 // in the language of msgs.
 func (msgs Messages) UnsavedBlock() string {
 	return Catalog.Format(msgs.locale, "unsaved_block", nil)
@@ -1562,6 +1562,86 @@ func SearchFilesN(n int) string { return In(i18n.Locale()).SearchFilesN(n) }
 // in the language of msgs.
 func (msgs Messages) SearchFilesN(n int) string {
 	return Catalog.Format(msgs.locale, "search_files_n", map[string]any{"n": n})
+}
+
+// SwitchSave says "保存"
+// in the language the app shows.
+func SwitchSave() string { return In(i18n.Locale()).SwitchSave() }
+
+// SwitchSave says "保存"
+// in the language of msgs.
+func (msgs Messages) SwitchSave() string {
+	return Catalog.Format(msgs.locale, "switch_save", nil)
+}
+
+// SwitchDiscard says "不保存"
+// in the language the app shows.
+func SwitchDiscard() string { return In(i18n.Locale()).SwitchDiscard() }
+
+// SwitchDiscard says "不保存"
+// in the language of msgs.
+func (msgs Messages) SwitchDiscard() string {
+	return Catalog.Format(msgs.locale, "switch_discard", nil)
+}
+
+// SwitchPrompt says "切换文件前要保存当前文档吗？"
+// in the language the app shows.
+func SwitchPrompt() string { return In(i18n.Locale()).SwitchPrompt() }
+
+// SwitchPrompt says "切换文件前要保存当前文档吗？"
+// in the language of msgs.
+func (msgs Messages) SwitchPrompt() string {
+	return Catalog.Format(msgs.locale, "switch_prompt", nil)
+}
+
+// SwitchWarning says "如果选择不保存，当前文档的修改将丢失。"
+// in the language the app shows.
+func SwitchWarning() string { return In(i18n.Locale()).SwitchWarning() }
+
+// SwitchWarning says "如果选择不保存，当前文档的修改将丢失。"
+// in the language of msgs.
+func (msgs Messages) SwitchWarning() string {
+	return Catalog.Format(msgs.locale, "switch_warning", nil)
+}
+
+// OpenFailed says "无法打开文件"
+// in the language the app shows.
+func OpenFailed() string { return In(i18n.Locale()).OpenFailed() }
+
+// OpenFailed says "无法打开文件"
+// in the language of msgs.
+func (msgs Messages) OpenFailed() string {
+	return Catalog.Format(msgs.locale, "open_failed", nil)
+}
+
+// RenameBlocked says "文件夹中有未保存、被外部修改或已删除的文档，请处理后再重命名。"
+// in the language the app shows.
+func RenameBlocked() string { return In(i18n.Locale()).RenameBlocked() }
+
+// RenameBlocked says "文件夹中有未保存、被外部修改或已删除的文档，请处理后再重命名。"
+// in the language of msgs.
+func (msgs Messages) RenameBlocked() string {
+	return Catalog.Format(msgs.locale, "rename_blocked", nil)
+}
+
+// SearchFilesLimited says "仅显示前 {n} 个文件"
+// in the language the app shows.
+func SearchFilesLimited(n int) string { return In(i18n.Locale()).SearchFilesLimited(n) }
+
+// SearchFilesLimited says "仅显示前 {n} 个文件"
+// in the language of msgs.
+func (msgs Messages) SearchFilesLimited(n int) string {
+	return Catalog.Format(msgs.locale, "search_files_limited", map[string]any{"n": n})
+}
+
+// SearchLinesLimited says "仅显示前 {n} 行匹配结果"
+// in the language the app shows.
+func SearchLinesLimited(n int) string { return In(i18n.Locale()).SearchLinesLimited(n) }
+
+// SearchLinesLimited says "仅显示前 {n} 行匹配结果"
+// in the language of msgs.
+func (msgs Messages) SearchLinesLimited(n int) string {
+	return Catalog.Format(msgs.locale, "search_lines_limited", map[string]any{"n": n})
 }
 
 // OpFailed says "操作没有完成"

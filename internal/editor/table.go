@@ -108,27 +108,25 @@ func (t table) markdown() string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// normalize makes every row as wide as the header, and the delimiter row
-// too, so that a column added anywhere is a column everywhere.
+// normalize pads to the widest row. Markdown renderers can ignore cells
+// beyond the header, but editing a different cell must never discard them.
 func (t *table) normalize() {
 	if len(t.rows) == 0 {
 		return
 	}
-	cols := len(t.rows[0])
-	if cols == 0 {
-		cols = 1
-		t.rows[0] = []string{""}
+	cols := max(1, len(t.align))
+	for _, row := range t.rows {
+		cols = max(cols, len(row))
 	}
 	for i, r := range t.rows {
 		for len(r) < cols {
 			r = append(r, "")
 		}
-		t.rows[i] = r[:cols]
+		t.rows[i] = r
 	}
 	for len(t.align) < cols {
 		t.align = append(t.align, "---")
 	}
-	t.align = t.align[:cols]
 }
 
 // startTable takes the block being written as a table, or leaves it to the
@@ -179,7 +177,6 @@ func (e *Editor) tableChanged() {
 	if !e.tbl.on {
 		return
 	}
-	e.record()
 	e.draft = e.tbl.markdown()
 	e.sync()
 }
@@ -234,7 +231,6 @@ func (e *Editor) tableAddRow(r int, below bool) {
 	if !e.tbl.on {
 		return
 	}
-	e.record()
 	at := r
 	if below {
 		at = r + 1
@@ -256,7 +252,6 @@ func (e *Editor) tableDeleteRow(r int) {
 	if !e.tbl.on || r == 0 || len(e.tbl.rows) <= 2 {
 		return
 	}
-	e.record()
 	e.tbl.rows = append(e.tbl.rows[:r], e.tbl.rows[r+1:]...)
 	if e.tbl.rows[0] == nil {
 		e.tbl.rows[0] = []string{""}
@@ -270,7 +265,6 @@ func (e *Editor) tableAddCol(col int, right bool) {
 	if !e.tbl.on {
 		return
 	}
-	e.record()
 	at := col
 	if right {
 		at = col + 1
@@ -296,7 +290,6 @@ func (e *Editor) tableDeleteCol(col int) {
 	if !e.tbl.on || len(e.tbl.rows[0]) <= 1 {
 		return
 	}
-	e.record()
 	for i, r := range e.tbl.rows {
 		e.tbl.rows[i] = append(append([]string{}, r[:col]...), r[col+1:]...)
 	}
@@ -314,6 +307,8 @@ func (e *Editor) tableDeleteCol(col int) {
 // tableRebuild writes the grid back into the block, and the block into the
 // document, as one step.
 func (e *Editor) tableRebuild() {
+	e.endTyping()
+	defer e.endTyping()
 	e.tbl.normalize()
 	e.draft = e.tbl.markdown()
 	e.sync()

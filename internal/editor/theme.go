@@ -72,6 +72,8 @@ type Shared struct {
 	// OpenAt shows a file like Open does, and brings the line to view,
 	// as a hit of the folder's search does.
 	OpenAt func(win *mygo.Window, path string, line int)
+	// OpenAnchor resolves a heading in the destination's current document.
+	OpenAnchor func(win *mygo.Window, path, anchor string)
 	// Rename renames a file or a folder of the panel on the disk, and
 	// brings the windows that show it along; an error explains why not.
 	Rename func(oldPath, newPath string) error

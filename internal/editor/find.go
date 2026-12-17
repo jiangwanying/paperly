@@ -58,17 +58,28 @@ func (e *Editor) HitCount() (at, total int) {
 // ReplaceCurrent writes the replacement in place of the match the find bar
 // stands on, and moves to the next.
 func (e *Editor) ReplaceCurrent() {
-	if len(e.hits) == 0 {
-		return
-	}
 	if e.editing() {
 		e.Commit()
 	}
+	if e.hitAt >= len(e.hits) {
+		return
+	}
 	h := e.hits[e.hitAt]
-	e.record()
-	e.doc.Replace(h.Span, e.replaceText)
-	e.refreshHits()
-	e.hitAt = min(e.hitAt, max(len(e.hits)-1, 0))
+	if e.doc.Source()[h.Start:h.End] != e.replaceText {
+		e.endTyping()
+		e.record()
+		e.doc.Replace(h.Span, e.replaceText)
+		e.endTyping()
+	}
+	// A replacement can itself match the query. Move past the inserted
+	// text, even when replacing one occurrence with the same text.
+	e.hitAt = 0
+	for i, hit := range e.hits {
+		if hit.Start >= h.Start+len(e.replaceText) {
+			e.hitAt = i
+			break
+		}
+	}
 	e.revealHit()
 }
 
@@ -78,10 +89,20 @@ func (e *Editor) ReplaceAll() int {
 	if e.editing() {
 		e.Commit()
 	}
-	e.record()
-	n := e.doc.ReplaceAll(e.query(), e.replaceText)
-	e.refreshHits()
-	return n
+	if len(e.hits) == 0 {
+		return 0
+	}
+	for _, h := range e.hits {
+		if e.doc.Source()[h.Start:h.End] != e.replaceText {
+			e.endTyping()
+			e.record()
+			n := e.doc.ReplaceAll(e.query(), e.replaceText)
+			e.endTyping()
+			e.revealHit()
+			return n
+		}
+	}
+	return len(e.hits)
 }
 
 // query is what the find bar looks for.
@@ -270,7 +291,7 @@ func (e *Editor) blockStart() int {
 		return e.at
 	}
 	if b, ok := e.doc.Block(e.active); ok {
-		return b.Start
+		return e.editSpan(b).Start
 	}
 	return 0
 }

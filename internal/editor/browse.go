@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
 
 	"paperly/locales"
@@ -27,10 +28,7 @@ var reSoloImage = regexp.MustCompile(`^!\[([^\]]*)\]\(([^)\n]+)\)[ \t]*$`)
 // folder opens as a document of its own, as wiki links do.
 func (e *Editor) openLink(c *ui.Context, dest string) {
 	if strings.HasPrefix(dest, "#") {
-		// The anchor of the view scrolls to the heading; the version
-		// makes the same heading asked twice scroll again.
-		e.md.Anchor = strings.TrimPrefix(dest, "#")
-		e.md.AnchorVersion++
+		e.JumpToAnchor(linkPart(dest[1:]))
 		return
 	}
 	lower := strings.ToLower(dest)
@@ -44,10 +42,9 @@ func (e *Editor) openLink(c *ui.Context, dest string) {
 	}
 	// A path: another document of the folder opens here; a picture or
 	// another file opens with what the system opens it with.
-	p, err := url.PathUnescape(dest)
-	if err != nil {
-		p = dest
-	}
+	// Split before decoding: a literal %23 belongs to the filename.
+	path, fragment, _ := strings.Cut(dest, "#")
+	p := linkPart(path)
 	if !filepath.IsAbs(p) {
 		p = filepath.Join(e.docDir(), p)
 	}
@@ -60,11 +57,38 @@ func (e *Editor) openLink(c *ui.Context, dest string) {
 	}
 	switch strings.ToLower(filepath.Ext(p)) {
 	case ".md", ".markdown":
-		if e.sh.OpenAt != nil {
+		if fragment != "" && e.sh.OpenAnchor != nil {
+			e.sh.OpenAnchor(e.win, p, linkPart(fragment))
+		} else if e.sh.OpenAt != nil {
 			e.sh.OpenAt(e.win, p, 0)
 		}
 	default:
 		c.OpenURL("file://" + p)
+	}
+}
+
+func linkPart(raw string) string {
+	if s, err := url.PathUnescape(raw); err == nil {
+		return s
+	}
+	return raw
+}
+
+// JumpToAnchor also finds headings outside the visible blocks, using the
+// current document so that unsaved changes move the target with the text.
+func (e *Editor) JumpToAnchor(anchor string) {
+	slug := markdown.Slug(anchor)
+	if slug == "" {
+		return
+	}
+	e.md.Anchor = slug
+	e.md.AnchorVersion++
+	d := e.doc.Parse()
+	for i, b := range e.doc.Blocks() {
+		if b.Kind == parser.Heading && markdown.Slug(parser.PlainText(d.Inlines(b.Index))) == slug {
+			e.scrollTo = i
+			return
+		}
 	}
 }
 

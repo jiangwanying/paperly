@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"fmt"
 	"image"
 	"strings"
 
@@ -33,7 +34,7 @@ type PageHeading struct {
 
 // Exporter draws a document as pages, one picture each, without a window:
 // the same blocks the page shows, at the width a page gives them, broken
-// between blocks so that no line is cut in two.
+// between blocks where possible and between lines of longer blocks.
 //
 // It lays the whole document out once, then draws a page at a time, so that
 // a long document does not have to be drawn in one go. The drawing uses the
@@ -45,8 +46,13 @@ type Exporter struct {
 	spans []span
 }
 
-// span is the blocks one page holds.
-type span struct{ from, to int }
+// A page shows blocks [from, to), starting offset DIPs into the first
+// block. A non-zero height clips the page before a line that would straddle
+// the fold. The next page starts at exactly offset + height.
+type span struct {
+	from, to       int
+	offset, height int
+}
 
 // NewExporter reads the document and cuts it into pages. src is taken as it
 // stands, so that the pages are of what the file holds while the window may
@@ -55,12 +61,20 @@ func NewExporter(src, dir string, sh *Shared, opt PageOptions) (*Exporter, error
 	if opt.Scale <= 0 {
 		opt.Scale = 2
 	}
+	// The headless window is sized in whole DIPs. Paginating against a
+	// fractional height lets the last row fall outside the actual page.
+	opt.Width, opt.Height = float32(int(opt.Width)), float32(int(opt.Height))
+	if opt.Width < 1 || opt.Height < 1 {
+		return nil, fmt.Errorf("invalid page size %gx%g", opt.Width, opt.Height)
+	}
 	s := *sh
 	// A page is paper: it is drawn light, whatever the window wears, and
 	// as wide as the page gives it room to be.
 	s.Theme = "light"
 	s.Folder = dir
 	s.Measure = opt.Width
+	// Printed code cannot scroll sideways.
+	s.WrapCode = true
 	e := New(doc.New(src), &s)
 	n := e.doc.Len()
 	if n == 0 {
@@ -69,12 +83,12 @@ func NewExporter(src, dir string, sh *Shared, opt PageOptions) (*Exporter, error
 
 	// The whole document is laid out once in a short frame: every block
 	// takes the room it needs, whether or not the frame can show it.
-	tt := ui.NewTester(e.pageView(0, n), int(opt.Width), int(opt.Height))
-	tt.Frame()
+	tt := ui.NewTester(e.pageView(span{to: n}), int(opt.Width), 1)
+	tt.SetScale(opt.Scale)
 	tt.Frame()
 
 	x := &Exporter{e: e, opt: opt}
-	start := 0
+	page := span{}
 	y := float32(0)
 	for i := 0; i < n; i++ {
 		h := e.heights[i]
@@ -83,13 +97,55 @@ func NewExporter(src, dir string, sh *Shared, opt PageOptions) (*Exporter, error
 			h = e.sh.Size * 1.6
 		}
 		if y > 0 && y+h > opt.Height {
-			x.spans = append(x.spans, span{start, i})
-			start, y = i, 0
+			x.spans = append(x.spans, page)
+			page, y = span{from: i}, 0
+		}
+		page.to = i + 1
+		for h > opt.Height {
+			page.height = x.breakHeight(page)
+			x.spans = append(x.spans, page)
+			h -= float32(page.height)
+			page.offset += page.height
+			page.height = 0
 		}
 		y += h
 	}
-	x.spans = append(x.spans, span{start, n})
+	x.spans = append(x.spans, page)
 	return x, nil
+}
+
+// breakHeight looks for a gap in the ink near the foot of a page. Draw
+// only that narrow strip, never a bitmap the height of the whole block.
+// Pale cell borders and code backgrounds can continue across the break.
+// If there is no gap (e.g. a tall picture), tile it without losing rows.
+func (x *Exporter) breakHeight(page span) int {
+	height := int(x.opt.Height)
+	band := min(64, height/3)
+	if band < 2 {
+		return height
+	}
+	page.offset += height - band
+	img := ui.Render(x.e.pageView(page), int(x.opt.Width), band, x.opt.Scale)
+	gap := 0
+	for y := img.Rect.Dy() - 1; y >= 0; y-- {
+		clear := true
+		for col := 0; col < img.Rect.Dx(); col++ {
+			ink := img.RGBAAt(col, y)
+			if min(ink.R, ink.G, ink.B) < 190 {
+				clear = false
+				break
+			}
+		}
+		if !clear {
+			gap = 0
+			continue
+		}
+		gap++
+		if float32(gap) >= 2*x.opt.Scale {
+			return height - band + int(float32(y)/x.opt.Scale) + 1
+		}
+	}
+	return height
 }
 
 // Pages is how many the document makes.
@@ -98,25 +154,35 @@ func (x *Exporter) Pages() int { return len(x.spans) }
 // Page draws the page at i.
 func (x *Exporter) Page(i int) PageImage {
 	sp := x.spans[i]
-	tt := ui.NewTester(x.e.pageView(sp.from, sp.to), int(x.opt.Width), int(x.opt.Height))
-	tt.SetScale(x.opt.Scale)
-	tt.Frame()
-	tt.Frame()
-	p := PageImage{Image: tt.Image(), From: sp.from, To: sp.to}
-	p.Heading = x.e.headingsIn(sp.from, sp.to)
-	return p
+	img := ui.Render(x.e.pageView(sp), int(x.opt.Width), int(x.opt.Height), x.opt.Scale)
+	first := sp.from
+	if sp.offset > 0 {
+		first++ // the heading was bookmarked where it began
+	}
+	return PageImage{Image: img, From: sp.from, To: sp.to, Heading: x.e.headingsIn(first, sp.to)}
 }
 
-// pageView draws the blocks from..to as one page: at the page's width, from
-// its top, on paper.
-func (e *Editor) pageView(from, to int) func(*ui.Context) {
+// pageView positions the original, fully laid out blocks behind a clipped
+// window. Keeping the Markdown intact preserves table widths, wrapping,
+// syntax highlighting and inline formatting across page breaks.
+func (e *Editor) pageView(sp span) func(*ui.Context) {
 	return func(c *ui.Context) {
 		t := e.ensureTheme(c)
 		e.loadImages()
 		ui.Column(c).Fill().Background(t.Background).Children(func() {
-			for i := from; i < to && i < len(e.doc.Blocks()); i++ {
-				e.block(c, i)
+			view := ui.Column(c).Clip()
+			if sp.height > 0 {
+				view.Height(float32(sp.height))
+			} else {
+				view.Fill()
 			}
+			view.Children(func() {
+				ui.Column(c).Absolute().Left(0).Right(0).Top(-float32(sp.offset)).Children(func() {
+					for i := sp.from; i < sp.to; i++ {
+						e.block(c, i)
+					}
+				})
+			})
 		})
 	}
 }

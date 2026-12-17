@@ -74,7 +74,7 @@
   "find_none": "No Results",
   "replace_field": "Replace",
   "replace_all": "Replace All",
-  "status_chars": "{n} characters",
+  "status_chars": "{n} source characters",
   "@status_chars": {
     "placeholders": {
       "n": {
@@ -169,7 +169,7 @@
   "rename": "Rename",
   "delete": "Delete",
   "confirm_delete": "Move to Trash?",
-  "confirm_delete_detail": "“{name}” will move to the Trash; Finder can bring it back.",
+  "confirm_delete_detail": "You can restore “{name}” from the trash.",
   "@confirm_delete_detail": {
     "placeholders": {
       "name": {
@@ -179,11 +179,33 @@
   },
   "cancel": "Cancel",
   "name_exists": "A file or folder with this name exists",
-  "unsaved_block": "The file has unsaved changes; save it (⌘S) before deleting",
+  "unsaved_block": "Save your changes before deleting this file.",
   "search_files": "Search files and contents",
   "search_none": "No file or line matches",
   "search_files_n": "{n} files",
   "@search_files_n": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "switch_save": "Save",
+  "switch_discard": "Don’t Save",
+  "switch_prompt": "Save the current document before switching files?",
+  "switch_warning": "If you don’t save, changes to this document will be lost.",
+  "open_failed": "Couldn’t open the file",
+  "rename_blocked": "Before renaming this folder, resolve unsaved changes, external edits or deletions in its open documents.",
+  "search_files_limited": "Showing the first {n} files",
+  "@search_files_limited": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "search_lines_limited": "Showing the first {n} matching lines",
+  "@search_lines_limited": {
     "placeholders": {
       "n": {
         "type": "int"

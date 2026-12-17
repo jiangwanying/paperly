@@ -215,7 +215,6 @@ func (e *Editor) itemToParagraph() {
 	e.active, e.pending, e.at, e.draft = -1, true, at, ""
 	e.wrote = at
 	e.resetItem()
-	e.refind()
 }
 
 // mergeItemUp joins the item being written to the one above it, as

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"image/jpeg"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -60,7 +61,7 @@ func (a *App) exportPDF(win *mygo.Window) {
 	if p := ed.Path(); p != "" {
 		dir = filepath.Dir(p)
 	}
-	sh := ed.Shared()
+	sh := *ed.Shared()
 
 	fail := func(err error) {
 		_, _ = mygo.Dialog.Message(mygo.MessageOptions{
@@ -79,7 +80,7 @@ func (a *App) exportPDF(win *mygo.Window) {
 	go func() {
 		var ex *editor.Exporter
 		mygo.RunOnMain(func() {
-			ex, err = editor.NewExporter(src, dir, sh, editor.PageOptions{
+			ex, err = editor.NewExporter(src, dir, &sh, editor.PageOptions{
 				Width: width, Height: height, Scale: 2,
 			})
 		})
@@ -87,21 +88,24 @@ func (a *App) exportPDF(win *mygo.Window) {
 			fail(err)
 			return
 		}
-		// Each page is drawn on the window's thread, one at a time, and
-		// pressed into a JPEG at once: the pages themselves need not be
-		// kept.
-		pages := make([]pdfPage, 0, ex.Pages())
-		for i := 0; i < ex.Pages(); i++ {
+		if ex == nil { // RunOnMain drops work after shutdown.
+			return
+		}
+		// Draw on the UI thread but compress on this worker. fpdf retains
+		// the JPEGs itself, so we don't need a second copy of every page.
+		err = writePDFPages(out, ex.Pages(), func(i int) (pdfPage, error) {
 			var p editor.PageImage
 			mygo.RunOnMain(func() { p = ex.Page(i) })
+			if p.Image == nil {
+				return pdfPage{}, fmt.Errorf("export stopped before page %d", i+1)
+			}
 			var buf bytes.Buffer
 			if err := jpeg.Encode(&buf, p.Image, &jpeg.Options{Quality: 88}); err != nil {
-				fail(err)
-				return
+				return pdfPage{}, err
 			}
-			pages = append(pages, pdfPage{jpeg: buf.Bytes(), headings: p.Heading})
-		}
-		if err := writePDF(out, pages); err != nil {
+			return pdfPage{jpeg: buf.Bytes(), headings: p.Heading}, nil
+		})
+		if err != nil {
 			fail(err)
 			return
 		}
@@ -140,7 +144,13 @@ type pdfPage struct {
 // writePDF puts the pages in a PDF, one picture a page, with the number of
 // each at the foot and the headings as bookmarks.
 func writePDF(path string, pages []pdfPage) error {
-	if len(pages) == 0 {
+	return writePDFPages(path, len(pages), func(i int) (pdfPage, error) {
+		return pages[i], nil
+	})
+}
+
+func writePDFPages(path string, count int, next func(int) (pdfPage, error)) error {
+	if count == 0 {
 		return fmt.Errorf("the document is empty")
 	}
 	pdf := fpdf.NewCustom(&fpdf.InitType{
@@ -150,16 +160,20 @@ func writePDF(path string, pages []pdfPage) error {
 	})
 	pdf.SetMargins(pdfSide, pdfTop, pdfSide)
 	pdf.SetAutoPageBreak(false, 0)
-	pdf.SetTitle(filepath.Base(path), true)
+	pdf.SetTitle(utf16be(filepath.Base(path)), false)
 	pdf.SetCreator("Paperly", true)
 
 	contentW := pdfPageW - 2*pdfSide
 	contentH := pdfPageH - pdfTop - pdfFoot
 
-	// The headings, as bookmarks: a level that jumps more than one step
-	// would have no parent, so each is held to one below the last.
-	level := 0
-	for i, p := range pages {
+	// Only real ancestors count towards fpdf's zero-based level. Two H3s
+	// after an H1 are siblings even when there isn't an H2.
+	var ancestors []int
+	for i := range count {
+		p, err := next(i)
+		if err != nil {
+			return err
+		}
 		pdf.AddPage()
 		name := fmt.Sprintf("page%d", i+1)
 		pdf.RegisterImageOptionsReader(name, fpdf.ImageOptions{ImageType: "JPG"}, bytes.NewReader(p.jpeg))
@@ -170,7 +184,7 @@ func writePDF(path string, pages []pdfPage) error {
 		pdf.SetFont("Helvetica", "", 9)
 		pdf.SetTextColor(130, 130, 130)
 		pdf.SetXY(pdfSide, pdfPageH-pdfFoot+20)
-		pdf.CellFormat(contentW, 10, fmt.Sprintf("%d / %d", i+1, len(pages)), "", 0, "C", false, 0, "")
+		pdf.CellFormat(contentW, 10, fmt.Sprintf("%d / %d", i+1, count), "", 0, "C", false, 0, "")
 
 		// A bookmark stands on the page it names, so it is set while that
 		// page is the one being written. The title is written as UTF-16
@@ -178,16 +192,33 @@ func writePDF(path string, pages []pdfPage) error {
 		// things beyond Latin: the library would take the page's own font
 		// for it, and the page has none to give.
 		for _, h := range p.headings {
-			l := h.Level
-			if l > level+1 {
-				l = level + 1
+			for len(ancestors) > 0 && ancestors[len(ancestors)-1] >= h.Level {
+				ancestors = ancestors[:len(ancestors)-1]
 			}
-			if l < 1 {
-				l = 1
-			}
-			pdf.Bookmark(utf16be(h.Text), l, pdfTop)
-			level = l
+			pdf.Bookmark(utf16be(h.Text), len(ancestors), pdfTop)
+			ancestors = append(ancestors, h.Level)
+		}
+		if err := pdf.Error(); err != nil {
+			return err
 		}
 	}
-	return pdf.OutputFileAndClose(path)
+
+	// Leave an existing PDF untouched if generation, writing or closing
+	// fails. Keep the temporary file on the target filesystem for rename.
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".paperly-*.pdf")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if err = pdf.Output(tmp); err == nil {
+		err = tmp.Sync()
+	}
+	closeErr := tmp.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(tmp.Name(), path)
 }

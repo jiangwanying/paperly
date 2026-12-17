@@ -29,6 +29,23 @@ func TestFindAllCase(t *testing.T) {
 	}
 }
 
+func TestFindUnicodeOriginalOffsets(t *testing.T) {
+	d := New("K中 k+ K+ K+ kx")
+	q := Query{Text: "K+"}
+	hits := d.FindAll(q)
+	if len(hits) != 3 {
+		t.Fatalf("literal matches = %v", hits)
+	}
+	for i, want := range []string{"k+", "K+", "K+"} {
+		if got := d.Source()[hits[i].Start:hits[i].End]; got != want {
+			t.Fatalf("match %d = %q, want %q", i, got, want)
+		}
+	}
+	if n := d.ReplaceAll(q, "甲"); n != 3 || d.Source() != "K中 甲 甲 甲 kx" {
+		t.Fatalf("replaced %d, got %q", n, d.Source())
+	}
+}
+
 func TestFindAllWord(t *testing.T) {
 	d := New("cat category cat.\ncat")
 	if got := len(d.FindAll(Query{Text: "cat"})); got != 4 {

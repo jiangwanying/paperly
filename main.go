@@ -97,30 +97,49 @@ func main() {
 	}
 
 	a := NewApp(set, settingsPath)
-	// A file the launch carries opens first of all: the double click of a
-	// .md in Finder, when the system says Paperly opens such files, and
-	// the path a command line or another program hands over.
-	var opened []string
-	for _, arg := range os.Args[1:] {
-		st, err := os.Stat(arg)
-		if err != nil || st.IsDir() {
-			continue
+	// MyGo queues launch files until crash recovery is complete. Opening
+	// them ourselves in WhenReady can hide a newer recovery copy.
+	mygo.App.SetOpenFileExtensions("md", "markdown")
+	os.Args = startupArgs(os.Args, set)
+	a.docs = mygo.NewDocuments(a.documentOptions())
+	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
+		// The file in front is the one to open again at the next start.
+		if p := a.lastPath(); p != "" {
+			a.set.LastFile = p
 		}
+		_ = a.saver.flush()
+	})
+	mygo.App.WhenReady(func() {
+		mygo.App.SetMenu(a.menu())
+	})
+	// The file list of the panel shows a file in the window it is in.
+	a.shared.Open = a.switchTo
+	a.shared.OpenAt = func(_ *mygo.Window, path string, line int) { a.openFileAt(path, line) }
+	a.shared.Rename = a.renameFile
+	a.shared.Delete = a.deleteFile
+
+	if err := mygo.App.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+// startupArgs puts the last session's file in the same queue as a file
+// passed on the command line. Explicit launch files take precedence.
+func startupArgs(args []string, set *Settings) []string {
+	if !set.RestoreLast || set.LastFile == "" {
+		return args
+	}
+	for _, arg := range args[1:] {
 		switch strings.ToLower(filepath.Ext(arg)) {
 		case ".md", ".markdown":
-			opened = append(opened, arg)
+			return args
 		}
 	}
-	// The file of the last session opens first, when the settings say so and
-	// it is still there, and the launch carries no file of its own: an
-	// untitled document would be left beside it otherwise.
-	restore := len(opened) == 0 && set.RestoreLast && set.LastFile != ""
-	if restore {
-		if _, err := os.Stat(set.LastFile); err != nil {
-			restore = false
-		}
-	}
-	a.docs = mygo.NewDocuments(mygo.DocumentsOptions[string]{
+	return append(args, set.LastFile)
+}
+
+func (a *App) documentOptions() mygo.DocumentsOptions[string] {
+	return mygo.DocumentsOptions[string]{
 		Types: []mygo.DocumentType{
 			{Name: "Markdown Document", Extensions: []string{"md", "markdown"}},
 		},
@@ -140,37 +159,5 @@ func main() {
 		Autosave:      mygo.AutosaveOff,
 		AutosaveDelay: 2 * time.Second,
 		AskOnQuit:     true,
-		NoUntitled:    restore,
-	})
-	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
-		// The file in front is the one to open again at the next start.
-		if p := a.lastPath(); p != "" {
-			a.set.LastFile = p
-		}
-		_ = a.saver.flush()
-	})
-	mygo.App.WhenReady(func() {
-		mygo.App.SetMenu(a.menu())
-		for _, p := range opened {
-			a.openFile(p)
-		}
-		if restore {
-			a.openFile(set.LastFile)
-		}
-	})
-	// A .md the system asks the app to open — a double click in the Finder
-	// once Paperly is the default of Markdown, or an Open With — takes a
-	// window of its own.
-	mygo.App.OnOpenFile(func(path string) {
-		a.openFile(path)
-	})
-	// The file list of the panel shows a file in the window it is in.
-	a.shared.Open = a.switchTo
-	a.shared.OpenAt = func(_ *mygo.Window, path string, line int) { a.openFileAt(path, line) }
-	a.shared.Rename = a.renameFile
-	a.shared.Delete = a.deleteFile
-
-	if err := mygo.App.Run(); err != nil {
-		log.Fatal(err)
 	}
 }

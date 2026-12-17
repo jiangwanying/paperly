@@ -45,8 +45,13 @@ func (e *Editor) docDir() string {
 // ![](assets/a.png) shows the file beside the document.
 func (e *Editor) loadImages() {
 	dir := e.docDir()
-	if dir == e.mdDir {
+	// A theme change rebuilds the Markdown options even if the document
+	// hasn't moved. Restore their loader before resolving any new images.
+	if dir == e.mdDir && (dir == "" || e.md.LoadImage != nil) {
 		return
+	}
+	if dir != e.mdDir {
+		e.zoomCache = nil
 	}
 	e.mdDir = dir
 	if dir == "" {

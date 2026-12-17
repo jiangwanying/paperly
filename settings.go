@@ -193,11 +193,19 @@ func SaveSettings(path string, s *Settings) error {
 	if err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
+	tmp, err := os.CreateTemp(dir, ".settings-*.tmp")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(append(b, '\n'))
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 // saver writes the settings a moment after the last change, so that dragging
@@ -206,32 +214,60 @@ type saver struct {
 	path string
 	s    *Settings
 
-	mu    sync.Mutex
-	timer *time.Timer
-	err   error
+	mu      sync.Mutex
+	timer   *time.Timer
+	pending *Settings
+	err     error
+	writeMu sync.Mutex // serialize disk writes without blocking touch
 }
 
 func newSaver(path string, s *Settings) *saver { return &saver{path: path, s: s} }
 
 // touch schedules a write half a second from now.
 func (sv *saver) touch() {
+	// Only the UI thread reads the live settings. The timer owns a copy,
+	// including the two nullable switches.
+	s := *sv.s
+	if s.Math != nil {
+		s.Math = new(*s.Math)
+	}
+	if s.ShowStatusBar != nil {
+		s.ShowStatusBar = new(*s.ShowStatusBar)
+	}
 	sv.mu.Lock()
 	defer sv.mu.Unlock()
 	if sv.timer != nil {
 		sv.timer.Stop()
 	}
-	sv.timer = time.AfterFunc(500*time.Millisecond, func() { _ = sv.flush() })
+	sv.pending = &s
+	sv.timer = time.AfterFunc(500*time.Millisecond, func() { _ = sv.write(&s) })
 }
 
-// flush writes at once, for quitting.
-func (sv *saver) flush() error {
+// flush runs synchronously on the UI thread at quit, including LastFile
+// even if there wasn't a touch after the last document changed.
+func (sv *saver) flush() error { return sv.write(nil) }
+
+func (sv *saver) write(snapshot *Settings) error {
+	sv.writeMu.Lock()
+	defer sv.writeMu.Unlock()
+
 	sv.mu.Lock()
+	// Stop cannot retract a callback that has already started. Recheck
+	// after waiting for any earlier write, before canceling a newer timer.
+	if snapshot != nil && snapshot != sv.pending {
+		sv.mu.Unlock()
+		return nil
+	}
+	if snapshot == nil {
+		snapshot = sv.s
+	}
+	sv.pending = nil
 	if sv.timer != nil {
 		sv.timer.Stop()
 		sv.timer = nil
 	}
 	sv.mu.Unlock()
-	err := SaveSettings(sv.path, sv.s)
+	err := SaveSettings(sv.path, snapshot)
 	sv.mu.Lock()
 	sv.err = err
 	sv.mu.Unlock()

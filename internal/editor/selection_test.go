@@ -152,6 +152,25 @@ func TestPartText(t *testing.T) {
 
 const mdDoc = "第一段有 **粗体** 与 `代码` 和 [链接](https://a.b)。\n\n第二段，中间一句话。\n\n第三段结尾。\n"
 
+func TestMarkdownCopyRepeatedParagraphs(t *testing.T) {
+	ed := New(doc.New("相同\n\n旧段落\n\n相同\n\n新 **段落**\n\n相同"), NewShared())
+	same := ui.SelectedText{Text: "相同", End: 2}
+	middle := ui.SelectedText{Text: "新 段落", End: 4}
+	got, ok := ed.markSelection([]ui.SelectedText{same, middle, same})
+	if !ok || got != "相同\n\n新 **段落**\n\n相同" {
+		t.Fatalf("copied %q, ok=%v", got, ok)
+	}
+	for _, parts := range [][]ui.SelectedText{
+		{same},
+		{same, {Text: "没有对应的段落"}},
+		{same, {Text: "旧段落"}, middle},
+	} {
+		if got, ok := ed.markSelection(parts); ok {
+			t.Errorf("copied %q without a unique match for %v", got, parts)
+		}
+	}
+}
+
 // The menu of a selection offers its source as Markdown, with the marks the
 // page keeps out of sight.
 func TestCopySelectionAsMarkdown(t *testing.T) {

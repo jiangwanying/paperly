@@ -134,3 +134,21 @@ func TestLines(t *testing.T) {
 		}
 	}
 }
+
+func TestSourceNotifications(t *testing.T) {
+	d := New("初稿")
+	var writes []string
+	d.OnChange(func(text string) {
+		if d.Source() != text || d.Parse().Source() != text || d.Len() != 1 {
+			t.Fatalf("published before parsing %q", text)
+		}
+		writes = append(writes, text)
+	})
+	d.SetSource("初稿")
+	d.Replace(Span{0, len("初稿")}, "初稿")
+	d.Replace(Span{100, -3}, "重写")
+	d.SetSource("定稿")
+	if len(writes) != 2 || writes[0] != "重写" || writes[1] != "定稿" || d.Revision() != 2 {
+		t.Fatalf("revision %d, writes %v", d.Revision(), writes)
+	}
+}

@@ -6,7 +6,7 @@
 
 The block under the caret shows its source; everything else always looks the way it will when you save.
 
-[![Version](https://img.shields.io/badge/version-0.1.4_preview-blue)](#) [![Built with MyGo](https://img.shields.io/badge/built%20with-MyGo-3B82F6)](https://mygo.run) [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#) [![License](https://img.shields.io/badge/license-MIT-green)](#) [![Tests](https://img.shields.io/badge/tests-go%20test%20.%2F...-success)](#build-from-source)
+[![Version](https://img.shields.io/badge/version-0.1.5_preview-blue)](#) [![Built with MyGo](https://img.shields.io/badge/built%20with-MyGo-3B82F6)](https://mygo.run) [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#) [![License](https://img.shields.io/badge/license-MIT-green)](#) [![Tests](https://img.shields.io/badge/tests-go%20test%20.%2F...-success)](#build-from-source)
 
 <img src="testdata/shots/promo.jpg" alt="Paperly: block-level live preview, source only where the caret is" width="880">
 
@@ -15,7 +15,7 @@ The block under the caret shows its source; everything else always looks the way
 </div>
 
 > [!IMPORTANT]
-> **Early preview (v0.1.4)** — the core writing experience is complete: live preview, item-level list editing, table editing, maths, cross-block selections, PDF export, file management, full-text search, and `.md` associations on both platforms. The details are still being polished, and the features on the roadmap (drag-and-drop images) are not here yet.
+> **v0.1.5 preview** focuses on saving and crash recovery, undo in source mode, switching files, preserving table cells and paginating long PDF exports.
 >
 > Found a bug, something that feels off, or a feature you want? [Open an issue](https://github.com/jiangwanying/paperly/issues); a [pull request](https://github.com/jiangwanying/paperly/pulls) is even more welcome.
 
@@ -76,17 +76,17 @@ Lists are what you write most, so Paperly takes Typora's block in-and-out down t
 ### 3. File management
 
 - **Document tree**: browse folders, create files and folders with inline naming (`.md` is appended for you)
-- **Rename**: rename inline from the context menu; a file that is open follows to its new path with unsaved text intact, and renaming a folder brings every open document inside it along
-- **Delete**: moves the file to the system trash, so it can be brought back; a file with unsaved changes refuses to go and asks you to save first
+- **Renaming a file** keeps the current window, draft and undo history. Before renaming a folder, resolve any unsaved edits, external changes or deletions in open documents inside it.
+- **Deleting a file** moves it to the system trash. Save pending changes first.
 - Right-click any block, images included: **Delete Block** sits at the top level of the menu
 
 ### 4. Full-text search
 
 The search field in the sidebar goes past file names:
 
-- Every matching file is listed with its matching lines (line number, and the keyword in bold)
-- Click a matching line to open the file and scroll to it
-- Binary and very large files are skipped, and results are cached so typing stays smooth
+- Results show up to 40 files and 3 matching lines per file. An indicator tells you when more matches exist. Click a line to jump to the original text.
+- Search goes up to six levels below the current folder and skips hidden files and folders.
+- Content search reads Markdown text files smaller than 1 MiB. Larger files can still match by name.
 
 <p align="center">
   <img src="testdata/shots/shot-search.png" alt="Full-text search: matching files and matching lines" width="620">
@@ -114,12 +114,12 @@ The search field in the sidebar goes past file names:
 </p>
 - **Selection across blocks**: hold `⌥` and drag from the middle of one paragraph into another — character for character, across blocks; `⇧`-click or `⇧` with the arrows extend it. Viewport culling steps aside while a selection is being made, so a drag across a long document never breaks. Once made, the selection no longer needs `⌥`: `⌘A` selects all, `⌘C` copies the text as it reads (one blank line between paragraphs), and **right-clicking the selection** offers **Copy as Markdown** — with the `**`, backticks and link addresses of the source
 - Let `⌥` go and the selection stays; a click drops it, and the next one opens the paragraph's source again
-- **PDF export**: `File → Export as PDF…` (`⇧⌘E`) — A4, pages broken between blocks so no line is cut in two, page numbers in the foot, headings as bookmarks, and the folder revealed afterwards. Pages are drawn at print resolution, so what you get is exactly what the screen shows; the trade is that the text is not yet selectable or searchable
+- **PDF export** (`⇧⌘E`) produces A4 pages with page numbers and heading bookmarks. Long paragraphs, code blocks and tables continue across pages, with breaks between lines where possible. Each page is an image, so you cannot select or search the text.
 - **Find and replace**: block by block, hits highlighted (the colour is yours to choose)
 - **Outline panel**: the heading structure of the whole document, click to jump
 - **Undo**: 200 snapshots, and undo still means the right thing while editing list items
-- **Status bar**: word count and estimated reading time
-- **Saving**: every keystroke is written to disk — a crash costs you at most one character
+- The **status bar** shows the Markdown source character count, including spaces and markup, and an estimated reading time.
+- **Saving and recovery**  Press ⌘S or Ctrl+S to save, even while editing a block. MyGo periodically backs up unsaved changes for recovery after a crash. Changes made after the latest backup can still be lost.
 - **Two languages**: Simplified Chinese and English follow the system; **light and dark** follow the system appearance
 
 ### 7. Two platforms and .md associations
@@ -140,7 +140,7 @@ Click into a table and it is no longer source, but a grid of cells:
 - **Right-click a cell**: insert a row above or below, a column left or right, delete the row or the column
 - **Alignment survives**: `---`, `:--`, `:-:` and `--:` are kept as they were written
 - A `|` inside a cell is escaped as `\|` and read back whole
-- Undo, saving and the word count behave exactly as they do for any other block
+- Source and block editing share the same undo history, save state and character count.
 
 ---
 
@@ -149,7 +149,7 @@ Click into a table and it is no longer source, but a grid of cells:
 1. **Open a folder**: pick your notes directory from the menu or the sidebar (a repo's `docs/`, say)
 2. **Click any paragraph**: it turns into editable source, caret in place
 3. **Write**: `# ` makes a heading, `- ` a list, `**` wraps bold; Return continues the structure for you
-4. **Esc** commits the block; **⌘S** saves explicitly (every key already did)
+4. Press **Esc** to return to preview and **⌘S** or **Ctrl+S** to save. You can save while typing.
 5. **Search the sidebar**: forgot which note that sentence was in? Type a word and go
 
 ## Keyboard shortcuts
@@ -163,7 +163,7 @@ Click into a table and it is no longer source, but a grid of cells:
 | Find and replace | ⌘F | Ctrl+F |
 | New window | ⌘N | Ctrl+N |
 | Save | ⌘S | Ctrl+S |
-| Undo / redo | ⌘Z / ⌘⇧Z | Ctrl+Z / Ctrl+Y |
+| Undo / redo | ⌘Z / ⌘⇧Z | Ctrl+Z / Ctrl+Shift+Z |
 | Commit block / leave editing | Esc | Esc |
 | Outline / document tree | top left of the sidebar | top left of the sidebar |
 
@@ -220,7 +220,7 @@ Download from [Releases](https://github.com/jiangwanying/paperly/releases):
 
 Choose an asset from [Releases](https://github.com/jiangwanying/paperly/releases). Select `amd64` for x64 or `arm64` for ARM64.
 
-- **Debian / Ubuntu** users can download the `.deb` and run `sudo apt install ./paperly_0.1.4_amd64.deb` from the download directory. On ARM64, replace `amd64` with `arm64` in the filename.
+- **Debian / Ubuntu** users can download the `.deb` and run `sudo apt install ./paperly_0.1.5_amd64.deb` from the download directory. On ARM64, replace `amd64` with `arm64` in the filename.
 - **Other distributions** can use `paperly-x.y.z-linux-amd64.tar.gz` or its arm64 counterpart. Extract the archive into a separate directory, keep the files together and run `./paperly` there. The desktop environment needs GTK 3.
 
 For a local build, see [Build from source](#build-from-source).
@@ -244,8 +244,11 @@ Install [Go](https://go.dev) 1.27.3 or later. Run `go tool mygo` from the projec
 git clone https://github.com/jiangwanying/paperly.git
 cd paperly
 
-# run all tests, including offscreen rendering tests
+# Run the unit and offscreen rendering tests
 go test ./...
+
+# On a desktop, test saving, reopening, recovery and file switching in isolated hidden windows
+go test -tags integration -count=1 .
 
 # run it from source: a development build that reloads as you edit
 go tool mygo dev
@@ -287,8 +290,8 @@ Linux builds place the `paperly` executable, Debian package, portable `.tar.gz` 
 │                   text-range styles, markdown.View         │
 └────────────────────────────────────────────────────────────┘
 
-data flow: key → draft → sync() → doc.Replace(span, draft) → disk
-           (every keystroke is written, so the file and the screen always agree)
+Edit → doc.Replace or doc.SetSource → MyGo Document.Set
+Save → original file                 Timed backup → recovery copy
 ```
 
 ### internal/doc — the document model
@@ -303,16 +306,7 @@ data flow: key → draft → sync() → doc.Replace(span, draft) → disk
 
 **A block has three states**: reading (`markdown.View`, truly rendered), whole-block editing (a `TextArea` bound to the block's draft), and item-level editing (for multi-line lists, below). Clicking a block in the reading state enters editing; Esc commits and returns to reading.
 
-**The editing pipeline**: the input is bound to a draft → every change calls `sync()` → `doc.Replace(block span, draft)`. The hard part of that pipeline is **span tolerance**: for a line that is not finished yet (an empty item `2. `, an empty quote `> `, trailing spaces) the Markdown parser holds a span shorter than the draft, and replacing it outright leaves stray characters behind. `sync()` absorbs that with a chain of tolerances:
-
-```
-extend the span (the draft is longer and its tail lines up → extend to the end of the draft)
-→ heal (the block holds more than the draft → the draft wins, stray bytes are cleared)
-→ adopt (the draft crossed into the next block → the active block follows it)
-→ go pending (the draft ends in a blank line → a new paragraph starts at the caret)
-```
-
-That chain guarantees **no parser leak ever reaches the file** — the writer's draft is always the truth.
+Each change to the draft calls `sync()`. The editor tracks the byte range it wrote so it can handle incomplete list items, trailing spaces and final line breaks that the parser may omit. Source edits, replacements and undo all update the same document.
 
 **Item-level editing** is the most involved state machine in the editor: the draft is still the whole block's source, but the input is bound to just the current item's line (`lineDraft`) while the other lines go to the rendered view. The item caret (`itemLine` / `itemCaret`) and the draft offsets are mapped both ways (`refocusItem`); Return and Backspace are decided in item coordinates (continue, split, join, leave the list) and then land on the whole-block draft through the same pipeline.
 
@@ -320,9 +314,9 @@ That chain guarantees **no parser leak ever reaches the file** — the writer's 
 
 **Platform integration**:
 
-- Trash: Finder via AppleScript on macOS, the .NET recycle-bin API via PowerShell on Windows — deletes can be undone
-- Following renames: renaming a file or folder maps the open documents' paths; unsaved content is written to the new path first and the window silently reopened there
-- Full-text search: reads `.md` files recursively (skipping binaries and files over 1 MB, at most 3 matching lines per file, results cached for a second)
+- MyGo’s `Shell.TrashItem` moves files to the system trash. Paperly reports failures and leaves the file in place.
+- Renaming a file uses `Document.Rename`. After a folder rename, Paperly opens each document at its new path before closing its old window.
+- Folder search covers `.md` and `.markdown` files and caches results for one second.
 - File associations: the packager writes the macOS `Info.plist` and the Windows registry; at runtime the app registers for the system's open-file event, so a double-clicked `.md`, a drop on the Dock icon or a command-line path opens a window
 
 ### Working with the UI framework
@@ -336,7 +330,7 @@ An editor that renders live asks a lot of its UI framework. A few details worth 
 
 ### Tests
 
-The editor's correctness rests on **offscreen rendering tests**: `ui.Tester` drives the whole UI tree, simulating click coordinates, key sequences, input-method word commits and bursts of events in a single frame, then asserts on the document source and the editing state machine. Ten test files cover block parsing and syntax runs, live-preview show and hide, the whole item-editing chain (continue, split, join, leave, undo), blank-line Backspace, file-tree edits and the trash, full-text search and the menu structure.
+The editor's correctness rests on **offscreen rendering tests**: `ui.Tester` drives the whole UI tree, simulating click coordinates, key sequences, input-method word commits and bursts of events in a single frame, then asserts on the document source and the editing state machine. Tests cover block parsing and syntax runs, live-preview show and hide, the whole item-editing chain (continue, split, join, leave, undo), blank-line Backspace, file-tree edits and the trash, full-text search and the menu structure.
 
 ---
 
