@@ -26,10 +26,13 @@ func (a *App) showShortcuts(_ *mygo.MenuItem, win *mygo.Window) {
 	w := mygo.NewWindow(mygo.WindowOptions{
 		Title: locales.Shortcuts(), Parent: win, Width: 540, Height: 610,
 		MinWidth: 390, MinHeight: 360, DisableFullScreen: true,
-		Content: ui.View(a.shortcutsView),
+		Hidden: true, Content: ui.View(a.shortcutsView),
 	})
+	// An empty menu prevents the window from inheriting the app menu.
+	w.SetMenu(mygo.NewMenu(nil))
 	a.shortcuts = w
 	w.OnClosed(func() { a.shortcuts = nil })
+	w.Show()
 }
 
 func (a *App) shortcutsView(c *ui.Context) {
@@ -39,8 +42,6 @@ func (a *App) shortcutsView(c *ui.Context) {
 	}
 	t := c.Theme()
 	ui.Column(c).Fill().Background(t.Background).Children(func() {
-		ui.Text(c, locales.Shortcuts()).FontSize(21).Bold().Padding(19, 24, 13, 24)
-		ui.Box(c).Height(1).AlignSelf(ui.Stretch).Background(t.Border)
 		ui.Scroll(c).Grow(1).Padding(8, 24, 24, 24).Children(func() {
 			for _, group := range shortcutGroups(m.Items(), runtime.GOOS == "darwin") {
 				ui.Text(c, group.title).FontSize(13).Bold().TextColor(t.TextMuted).Padding(15, 0, 5, 0)

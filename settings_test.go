@@ -3,11 +3,20 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
 )
+
+func TestStartupArgsSkipsMissingLastFile(t *testing.T) {
+	args := []string{"Paperly"}
+	set := &Settings{RestoreLast: true, LastFile: filepath.Join(t.TempDir(), "removed.md")}
+	if got := startupArgs(args, set); !slices.Equal(got, args) {
+		t.Fatalf("startup arguments = %q, want %q for a missing file", got, args)
+	}
+}
 
 // Settings survive a round trip, and a broken file leaves the defaults.
 func TestSettingsRoundTrip(t *testing.T) {

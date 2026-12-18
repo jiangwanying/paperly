@@ -62,6 +62,36 @@ func runNativeTest(t *testing.T, dir, stage string) {
 	}
 }
 
+func TestLastFileAfterClosingDocumentWindow(t *testing.T) {
+	dir := os.Getenv("PAPERLY_TEST_PROFILE")
+	if nativeApp == nil {
+		runNativeTest(t, t.TempDir(), "close-document")
+		return
+	}
+	path := filepath.Join(dir, "上次打开.md")
+	if err := os.WriteFile(path, []byte("# Last opened\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d, err := nativeApp.docs.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	win := d.Window()
+	win.Close()
+	var closed bool
+	var got string
+	mygo.RunOnMain(func() {
+		closed = win.IsDestroyed()
+		got = nativeApp.lastPath()
+	})
+	if !closed {
+		t.Fatal("document window did not close")
+	}
+	if got != path {
+		t.Fatalf("last file after closing the document window = %q, want %q", got, path)
+	}
+}
+
 func TestDocumentRoundTrip(t *testing.T) {
 	dir := os.Getenv("PAPERLY_TEST_PROFILE")
 	if nativeApp == nil {

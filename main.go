@@ -103,7 +103,6 @@ func main() {
 	os.Args = startupArgs(os.Args, set)
 	a.docs = mygo.NewDocuments(a.documentOptions())
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
-		// The file in front is the one to open again at the next start.
 		if p := a.lastPath(); p != "" {
 			a.set.LastFile = p
 		}
@@ -134,6 +133,9 @@ func startupArgs(args []string, set *Settings) []string {
 		case ".md", ".markdown":
 			return args
 		}
+	}
+	if info, err := os.Stat(set.LastFile); err != nil || !info.Mode().IsRegular() {
+		return args
 	}
 	return append(args, set.LastFile)
 }

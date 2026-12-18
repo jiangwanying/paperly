@@ -35,10 +35,11 @@ type App struct {
 	updateWindow   *mygo.Window // the Windows update result, while it is open
 	updateChecking bool         // UI thread, one request at a time
 
-	mu   sync.Mutex
-	docs *mygo.Documents[string]
-	wins map[*mygo.Window]*editor.Editor
-	last *mygo.Window
+	mu             sync.Mutex
+	docs           *mygo.Documents[string]
+	wins           map[*mygo.Window]*editor.Editor
+	last           *mygo.Window
+	lastClosedPath string
 }
 
 // NewApp makes the app's state. Call it before mygo.NewDocuments.
@@ -160,9 +161,12 @@ func (a *App) register(win *mygo.Window, ed *editor.Editor) {
 	a.last = win
 }
 
-func (a *App) unregister(win *mygo.Window) {
+func (a *App) unregister(win *mygo.Window, path string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if path != "" {
+		a.lastClosedPath = path
+	}
 	delete(a.wins, win)
 	delete(a.switching, win)
 	if a.last == win {
@@ -218,15 +222,17 @@ func (a *App) openFolder(_ *mygo.MenuItem, win *mygo.Window) {
 	}()
 }
 
-// lastPath is the file the window in front shows, or the last one that had
-// a window, for the session to open again at the next start.
+// lastPath prefers the active document. Closing the final window can start
+// a quit after the editor has already been removed.
 func (a *App) lastPath() string {
 	if ed := a.Editor(nil); ed != nil {
 		if p := ed.Path(); p != "" {
 			return p
 		}
 	}
-	return ""
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.lastClosedPath
 }
 
 // The files of the panel are the app's to change on the disk: renaming

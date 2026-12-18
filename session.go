@@ -35,7 +35,7 @@ func (a *App) documentWindow(d *mygo.Document[string], opts mygo.WindowOptions) 
 		a.mu.Unlock()
 		setWritingMenu(mygo.App.Menu(), ed)
 	})
-	win.OnClosed(func() { a.unregister(win) })
+	win.OnClosed(func() { a.unregister(win, d.Path()) })
 
 	// Reverted, or changed by another app: show the file's text.
 	d.OnReload(func() {
