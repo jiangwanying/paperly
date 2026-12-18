@@ -1,12 +1,15 @@
 package editor
 
 import (
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 
 	"paperly/internal/doc"
+	"paperly/locales"
 )
 
 func TestDragAcrossParagraphsAndReplace(t *testing.T) {
@@ -152,5 +155,139 @@ func TestCodeTextCannotMapToLookalikeParagraph(t *testing.T) {
 	parts := []ui.SelectedText{{ID: 1, Text: "hello", End: 5}, {ID: 2, Text: "last", End: 2}}
 	if got := e.mapPageSelection(parts); got != nil {
 		t.Fatalf("mapped a code endpoint to another block: %+v", got)
+	}
+}
+
+func TestCrossParagraphIMECommitCancelUndoAndRedo(t *testing.T) {
+	e := New(doc.New(selDoc), NewShared())
+	tt := ui.NewTester(e.View, 860, 800)
+	tt.Frame()
+	tt.Frame()
+	dragSelect(t, e, tt)
+	r := e.pageEdit.rangeAt
+	if r == nil {
+		t.Fatal("missing editable selection")
+	}
+	if _, active := tt.TextCaret(); !active {
+		t.Fatal("cross-paragraph selection did not activate native text input")
+	}
+	tt.Compose("zhong", 5)
+	tt.Frame()
+	if e.doc.Source() != selDoc || e.pageEdit.composing != "zhong" || len(e.desc) != 0 {
+		t.Fatal("preedit changed the source or created an undo step")
+	}
+	tt.Compose("", 0)
+	tt.Frame()
+	if e.pageEdit.composing != "" || e.doc.Source() != selDoc || e.pageEdit.rangeAt == nil || e.pageEdit.rangeAt.span != r.span {
+		t.Fatal("cancel lost or replaced the selection")
+	}
+	tt.Compose("zhongwen", 8)
+	tt.Compose("", 0)
+	tt.Type("中文")
+	tt.Frame()
+	want := selDoc[:r.span.Start] + "中文" + selDoc[r.span.End:]
+	if e.doc.Source() != want || e.pageEdit.composing != "" || len(e.desc) != 1 {
+		t.Fatalf("commit got %q (%d undo steps)", e.doc.Source(), len(e.desc))
+	}
+	e.Undo()
+	tt.Frame()
+	if e.doc.Source() != selDoc || e.pageEdit.rangeAt == nil || e.pageEdit.rangeAt.span != r.span {
+		t.Fatal("undo did not restore source and selection together")
+	}
+	if _, active := tt.TextCaret(); !active {
+		t.Fatal("restored selection cannot accept native input")
+	}
+	e.Redo()
+	tt.Frame()
+	if e.doc.Source() != want || e.selA != doc.RuneLen(selDoc[:r.span.Start]+"中文") || e.selA != e.selB {
+		t.Fatalf("redo got %q and caret %d..%d", e.doc.Source(), e.selA, e.selB)
+	}
+}
+
+func TestUndoRestoresCaretInsideParagraph(t *testing.T) {
+	e := New(doc.New("one 😀 three"), NewShared())
+	e.Activate(0)
+	e.caret = 5
+	tt := ui.NewTester(e.View, 860, 800)
+	tt.Frame()
+	tt.Frame()
+	tt.Type("second")
+	tt.Frame()
+	if e.doc.Source() != "one 😀second three" {
+		t.Fatalf("inserted at wrong caret: %q", e.doc.Source())
+	}
+	e.Undo()
+	tt.Frame()
+	if e.doc.Source() != "one 😀 three" || e.selA != 5 || e.selB != 5 {
+		t.Fatalf("did not restore original caret: %q, %d..%d", e.doc.Source(), e.selA, e.selB)
+	}
+	e.Redo()
+	tt.Frame()
+	if e.doc.Source() != "one 😀second three" || e.selA != 11 || e.selB != 11 {
+		t.Fatalf("did not restore new caret: %q, %d..%d", e.doc.Source(), e.selA, e.selB)
+	}
+}
+
+func TestUndoKeyboardPasteRestoresSelection(t *testing.T) {
+	const source = "abcdefghij"
+	e := New(doc.New(source), NewShared())
+	e.Activate(0)
+	e.selectionAfter = &textSelection{2, 5}
+	tt := ui.NewTester(e.View, 860, 700)
+	tt.Frame()
+	tt.SetClipboard("xy")
+	mod := ui.Ctrl
+	if runtime.GOOS == "darwin" {
+		mod = ui.Cmd
+	}
+	tt.Key(mod, ui.KeyV)
+	tt.Frame()
+	if got := e.doc.Source(); got != "abxyfghij" {
+		t.Fatalf("paste got %q", got)
+	}
+	e.Undo()
+	tt.Frame()
+	if e.doc.Source() != source || e.inputAnchor != 2 || e.inputHead != 5 {
+		t.Fatalf("undo got %q, selection %d..%d", e.doc.Source(), e.inputAnchor, e.inputHead)
+	}
+}
+
+func TestPageEditKeepsPartiallyReplacedReferenceLink(t *testing.T) {
+	const src = "First beginning.\n\n[long link][] remains.\n\n[long link]: #end\n\n# End"
+	e := New(doc.New(src), NewShared())
+	e.pageEdit.pointer = pagePointer{down: 0, up: 1}
+	e.pageEdit.rangeAt = e.mapPageSelection([]ui.SelectedText{
+		{ID: 1, Text: "First beginning.", Start: 6, End: 16},
+		{ID: 2, Text: "long link remains.", End: 5},
+	})
+	if !e.replacePageRange("\n\n") {
+		t.Fatal("no mapped range")
+	}
+	const want = "First \n\n[link](<#end>) remains.\n\n[long link]: #end\n\n# End"
+	if e.doc.Source() != want {
+		t.Fatalf("retained link target changed: %q", e.doc.Source())
+	}
+	e.Undo()
+	if e.doc.Source() != src {
+		t.Fatal("the replacement and its link fix must undo together")
+	}
+}
+
+func TestRightClickOutsideRangeTargetsItsOwnBlock(t *testing.T) {
+	const extra = "第四段，这段从未被选择。"
+	e := New(doc.New(selDoc+"\n"+extra), NewShared())
+	tt := ui.NewTester(e.View, 860, 700)
+	tt.Frame()
+	tt.Frame()
+	dragSelect(t, e, tt)
+	r, ok := tt.Find(extra)
+	if !ok || e.pageEdit.rangeAt == nil {
+		t.Fatal("missing last paragraph or initial selection")
+	}
+	tt.RightClickAt(r.X+38, r.Y+r.H/2)
+	tt.Frame()
+	menu := tt.Menu()
+	if !slices.Contains(menu, locales.DeleteBlock()) || slices.Contains(menu, locales.Cut()) {
+		t.Fatalf("right-click outside a selection showed its Cut command: %q", menu)
 	}
 }

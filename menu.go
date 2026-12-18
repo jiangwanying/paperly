@@ -144,7 +144,7 @@ func (a *App) menuItems() []*mygo.MenuItem {
 		}},
 		{Label: locales.MenuHelp(), Submenu: []*mygo.MenuItem{
 			{ID: "help.about", Label: locales.About(), Click: a.showAbout},
-			{ID: "help.update", Label: locales.CheckUpdates(), Click: func(*mygo.MenuItem, *mygo.Window) { checkForUpdates() }},
+			{ID: "help.update", Label: locales.CheckUpdates(), Click: func(_ *mygo.MenuItem, win *mygo.Window) { a.checkForUpdates(win) }},
 			mygo.Separator(),
 			{ID: "help.keys", Label: locales.Shortcuts(), Click: a.showShortcuts},
 		}},
@@ -176,7 +176,7 @@ func (a *App) languageItems() []*mygo.MenuItem {
 }
 
 // version is the build's, replaced when packaging.
-var version = "0.2.0"
+var version = "0.2.1"
 
 // canFormat reports whether a command that rewrites text has anywhere to
 // write: the block being edited.

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -27,6 +28,21 @@ var reSoloImage = regexp.MustCompile(`^!\[([^\]]*)\]\(([^)\n]+)\)[ \t]*$`)
 // browser, a heading of the document comes into view, and a file of the
 // folder opens as a document of its own, as wiki links do.
 func (e *Editor) openLink(c *ui.Context, dest string) {
+	if raw, ok := strings.CutPrefix(dest, footnoteAnchor); ok {
+		if number, err := strconv.Atoi(raw); err == nil {
+			if i, found := e.doc.FootnoteBlock(number); found {
+				if c == nil {
+					e.scrollTo = i
+				} else {
+					// Leave the link's own pointer/focus handling in this
+					// frame; reveal the destination in the following layout.
+					e.footnoteJump = number
+					c.AnimationFrame()
+				}
+				return
+			}
+		}
+	}
 	if strings.HasPrefix(dest, "#") {
 		e.JumpToAnchor(linkPart(dest[1:]))
 		return

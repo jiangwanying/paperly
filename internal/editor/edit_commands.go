@@ -4,6 +4,9 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown/parser"
+
+	"paperly/internal/doc"
 )
 
 type textSelection struct{ a, b int }
@@ -52,7 +55,24 @@ func (e *Editor) codeReturnKey(k ui.TextKey) bool {
 	if k.Key != ui.KeyEnter || k.Mods != 0 {
 		return false
 	}
-	if change, ok := codeReturn(e.draft, e.selInDraftA(), e.selInDraftB()); ok {
+	a, z := e.selInDraftA(), e.selInDraftB()
+	if b, ok := e.doc.Block(e.active); ok {
+		switch b.Kind {
+		case parser.Frontmatter, parser.FootnoteDefinition:
+			src := e.draft
+			start, end := doc.ByteOffset(src, a), doc.ByteOffset(src, z)
+			lineStart := strings.LastIndexByte(src[:start], '\n') + 1
+			indent := leadingSpace(src[lineStart:start])
+			if b.Kind == parser.FootnoteDefinition && indentWidth(indent) < 4 {
+				indent = "    "
+			}
+			newline := lineEnding(e.doc.Source()) + indent
+			at := a + doc.RuneLen(newline)
+			e.changeDraftKey(k, textChange{src[:start] + newline + src[end:], at, at})
+			return true
+		}
+	}
+	if change, ok := codeReturn(e.draft, a, z); ok {
 		e.changeDraftKey(k, change)
 		return true
 	}

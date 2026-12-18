@@ -275,7 +275,8 @@ func (e *Editor) editItems(c *ui.Context, t *ui.Theme) {
 			}
 			item.Children(func() {
 				at := doc.ByteOffset(e.draft, e.lineStartRune(n))
-				e.taskView(c, readableSrc(itemPreview(line)), line, e.blockStart()+at)
+				start := e.blockStart() + at
+				e.taskView(c, e.itemPreviewSource(line, start), line, start)
 			})
 		}
 	})
@@ -300,19 +301,18 @@ func (e *Editor) editItem(c *ui.Context, t *ui.Theme) {
 	ranges := e.ranges(e.lineDraft, 0, t.TextMuted, t.Text, t.Background)
 	ranges = append(ranges, e.findRanges(e.lineDraft, e.lineBase(), e.highlightColor(), e.highlightColor())...)
 	ta.TextRanges(ranges...)
-	_, head := ta.TextAnchorCaret()
 	if e.itemCaret >= 0 {
 		// The input applies this caret in its own time; the mirror takes
 		// the value now, so that a key in the next frames reads the caret
 		// that was asked for, not the one it had.
 		ta.SetTextSelection(e.itemCaret, e.itemCaret)
 		e.selA, e.selB = e.itemCaret, e.itemCaret
-		head = e.itemCaret
 		e.itemCaret = -1
 	}
 	e.queuedSelection(ta, e.lineStartRune(e.itemLine))
-	bindPairs(ta, &e.lineDraft, &e.itemPairs, false)
-	e.followCaret(c, ta, e.itemLine, -1, head, e.lineDraft)
+	bindPairs(ta, &e.lineDraft, &e.itemPairs, false, e.observeHistoryInput)
+	e.inputAnchor, e.inputHead = ta.TextAnchorCaret()
+	e.followCaret(c, ta, e.itemLine, -1, e.inputHead, e.lineDraft)
 	ta.OnChange(func() { e.setLine(e.itemLine, e.lineDraft) })
 	e.selA, e.selB = ta.TextSelection()
 	ta.OnTextKey(func(k ui.TextKey) bool {

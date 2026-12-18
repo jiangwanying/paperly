@@ -20,16 +20,20 @@ type pageRange struct {
 	span                doc.Span
 	before, after       string
 	copyOpen, copyClose string
+	linkSuffix          doc.Span
+	linkReplacement     string
 	revision            uint64
 }
 
 type pagePointer struct {
-	down, up        int // top-level block numbers, or -1 in the margins
-	x, y            float32
-	click           bool
-	clearsSelection bool
-	extend          bool
-	held            bool
+	down, up           int // top-level block numbers, or -1 in the margins
+	x, y               float32
+	releaseX, releaseY float32
+	click              bool
+	clearsSelection    bool
+	extend             bool
+	extendAnchor       int
+	held               bool
 }
 
 type pageEditing struct {
@@ -42,6 +46,9 @@ type pageEditing struct {
 	last            int
 	whole           bool
 	proxy           bool
+	focusProxy      bool
+	anchor, head    pagePoint
+	keyDirection    int
 	composing       string
 	rangeAt         *pageRange
 	contextBlock    int
@@ -52,21 +59,33 @@ type pageEditing struct {
 // block's observer supplies its index after this observer has run.
 func (e *Editor) observePage(ev ui.InputEvent) {
 	p := &e.pageEdit.pointer
-	if ev.Button == 1 && ev.Kind == ui.InputPointerDown {
+	if ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown &&
+		(ev.Key == ui.KeyContextMenu || ev.Key == ui.KeyF10 && ev.Mods == ui.Shift) {
 		e.pageEdit.hasContextBlock = false
 	}
 	if ev.Button == 0 {
 		switch ev.Kind {
 		case ui.InputPointerDown:
-			*p = pagePointer{down: -1, up: -1, x: ev.X, y: ev.Y, held: true, clearsSelection: e.pageSel > 0, extend: ev.Mods&ui.Shift != 0}
-			if e.pageEdit.whole {
-				e.clearPageRange()
+			anchor := -1
+			if ev.Mods&ui.Shift != 0 {
+				if e.pageEdit.proxy && !e.pageEdit.whole {
+					anchor = e.pageEdit.anchor.block
+				} else if p.down >= 0 && p.down == p.up {
+					anchor = p.down
+				}
+			}
+			*p = pagePointer{down: -1, up: -1, x: ev.X, y: ev.Y, held: true, clearsSelection: e.pageSel > 0, extend: ev.Mods&ui.Shift != 0, extendAnchor: anchor}
+			if e.pageEdit.proxy {
+				// Keep MyGo's selection identity through the new press.
+				// That lets a fresh drag start immediately on this frame.
+				e.resetPageRange()
 			}
 			return
 		case ui.InputPointerUp:
 			wasHeld := p.held
 			p.held = false
 			p.up = -1
+			p.releaseX, p.releaseY = ev.X, ev.Y
 			dx, dy := ev.X-p.x, ev.Y-p.y
 			p.click = wasHeld && !ev.Canceled && ev.Clicks == 1 &&
 				ev.Mods&(ui.Alt|ui.Shift|ui.Cmd|ui.Ctrl) == 0 && dx*dx+dy*dy < 16
@@ -98,9 +117,14 @@ func (e *Editor) observeBlock(i int, ev ui.InputEvent) {
 }
 
 func (e *Editor) clearPageRange() {
-	e.pageSel = 0
+	e.resetPageRange()
 	e.pageEdit.key++
-	e.pageEdit.whole, e.pageEdit.proxy = false, false
+}
+
+func (e *Editor) resetPageRange() {
+	e.pageSel = 0
+	e.pageEdit.whole, e.pageEdit.proxy, e.pageEdit.focusProxy = false, false, false
+	e.pageEdit.keyDirection = 0
 	e.pageEdit.composing = ""
 	e.pageEdit.parts, e.pageEdit.rangeAt = nil, nil
 	e.pageEdit.firstID, e.pageEdit.lastID = 0, 0
@@ -115,81 +139,123 @@ func (e *Editor) SelectDocument() {
 	e.Commit()
 	e.clearPageRange()
 	e.setWholeRange()
-	e.pageEdit.proxy = e.pageEdit.whole
+	e.pageEdit.proxy, e.pageEdit.focusProxy = e.pageEdit.whole, e.pageEdit.whole
 }
 
-func (e *Editor) handleWholeInput(ev ui.InputEvent) bool {
-	if !e.pageEdit.proxy {
+func (e *Editor) handlePageInput(ev ui.InputEvent) bool {
+	state := &e.pageEdit
+	if !state.proxy {
 		return false
 	}
-	if ev.Kind == ui.InputCompose {
-		e.pageEdit.composing = ev.Text
+	switch ev.Kind {
+	case ui.InputCompose:
+		// A native input method can end marked text immediately before
+		// sending its final text. Keep the range through both events.
+		state.composing = ev.Text
 		return true
-	}
-	if ev.Kind == ui.InputText || ev.Kind == ui.InputCommand {
-		e.pageEdit.composing = ""
-		e.pageEditInput(ev)
-		return true
-	}
-	if ev.Kind == ui.InputKeyDown {
-		e.pageEditInput(ev)
+	case ui.InputText:
+		state.composing = ""
+		return e.pageEditInput(ev)
+	case ui.InputCommand:
+		state.composing = ""
+		return e.pageEditInput(ev)
+	case ui.InputKeyDown:
+		if state.composing != "" && ev.Mods&(ui.Cmd|ui.Ctrl) == 0 {
+			// Candidate navigation and Return belong to the IME. Escape
+			// may arrive just before the native cancellation notice.
+			if ev.Key == ui.KeyEscape {
+				state.composing = ""
+			}
+			return false
+		}
+		if !state.whole && ev.Mods == ui.Shift {
+			switch ev.Key {
+			case ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd:
+				e.movePageHead(ev.Key)
+				return true
+			}
+		}
+		if ev.Mods == 0 && state.rangeAt != nil {
+			switch ev.Key {
+			case ui.KeyLeft, ui.KeyUp, ui.KeyHome:
+				e.collapsePageRange(state.rangeAt.span.Start)
+				return true
+			case ui.KeyRight, ui.KeyDown, ui.KeyEnd:
+				e.collapsePageRange(state.rangeAt.span.End)
+				return true
+			}
+		}
+		return e.pageEditInput(ev)
 	}
 	return false
 }
 
-func (e *Editor) pageEditInput(ev ui.InputEvent) {
+func (e *Editor) pageEditInput(ev ui.InputEvent) bool {
 	state := &e.pageEdit
 	switch ev.Kind {
 	case ui.InputCommand:
 		switch ev.Text {
 		case "selectAll":
-			// Let MyGo paint the selection in the preview when it already
-			// has focus. The source span also includes non-text blocks.
-			if state.whole {
-				return
-			}
+			// Without the proxy, MyGo can still paint its native selection.
 			e.setWholeRange()
+			return state.proxy
 		case "copy":
-			if state.whole {
-				e.copyWholeRange()
+			if state.proxy {
+				e.copyPageRange()
+				return true
 			}
 		case "cut", "paste", "pasteAndMatchStyle", "delete":
-			e.editPageRange(ev.Text)
+			return e.editPageRange(ev.Text)
 		}
 	case ui.InputText:
 		if ev.Text != "" {
-			e.replacePageRange(ev.Text)
+			return e.replacePageRange(ev.Text)
 		}
 	case ui.InputKeyDown:
 		if ev.Mods&ui.Shift != 0 {
+			switch ev.Key {
+			case ui.KeyLeft, ui.KeyUp, ui.KeyHome:
+				state.keyDirection = -1
+			case ui.KeyRight, ui.KeyDown, ui.KeyEnd:
+				state.keyDirection = 1
+			}
 			state.pointer.extend = true
 		}
 		switch {
 		case ev.Mods == 0 && ev.Key == ui.KeyEscape:
 			e.clearPageRange()
+			return true
 		case ev.Mods == 0 && (ev.Key == ui.KeyBackspace || ev.Key == ui.KeyDelete):
-			e.editPageRange("delete")
+			return e.editPageRange("delete")
 		case ev.Mods == 0 && ev.Key == ui.KeyEnter:
 			nl := lineEnding(e.doc.Source())
-			e.replacePageRange(nl + nl)
+			return e.replacePageRange(nl + nl)
 		case ev.Mods == ui.Cmd || ev.Mods == ui.Ctrl:
 			switch ev.Key {
 			case ui.KeyA:
 				e.setWholeRange()
+				return state.proxy
 			case ui.KeyX:
-				e.editPageRange("cut")
+				return e.editPageRange("cut")
 			case ui.KeyV:
-				e.editPageRange("paste")
+				return e.editPageRange("paste")
 			case ui.KeyC:
-				if state.whole {
-					e.copyWholeRange()
+				if state.proxy {
+					e.copyPageRange()
+					return true
 				}
 			}
 		}
 	}
+	return false
 }
 
-func (e *Editor) copyWholeRange() {
+func (e *Editor) collapsePageRange(at int) {
+	e.clearPageRange()
+	e.editAtByte(at)
+}
+
+func (e *Editor) copyPageRange() {
 	if parts := e.pageEdit.parts; len(parts) > 0 {
 		e.svc.WriteClipboardData(e.copySelection(parts))
 		return
@@ -200,6 +266,9 @@ func (e *Editor) copyWholeRange() {
 func (e *Editor) setWholeRange() {
 	if e.doc.Source() == "" {
 		return
+	}
+	if e.pageEdit.proxy && !e.pageEdit.whole {
+		e.pageEdit.parts = nil
 	}
 	e.pageEdit.whole = true
 	e.pageEdit.rangeAt = &pageRange{span: doc.Span{End: len(e.doc.Source())}, revision: e.doc.Revision()}
@@ -247,14 +316,22 @@ func (e *Editor) replacePageRange(text string) bool {
 	if lineEnding(e.doc.Source()) == "\r\n" {
 		text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\n", "\r\n")
 	}
-	e.clearPageRange()
 	e.endTyping()
 	e.record()
+	e.clearPageRange()
 	left, right := r.before, r.after
 	if text == "" && left != "" && left == right && strings.Trim(left, "*_~") == "" {
 		left, right = "", ""
 	}
-	e.doc.Replace(r.span, left+text+right)
+	span := r.span
+	body := left + text + right
+	if r.linkReplacement != "" {
+		// A partial shortcut reference needs its old target even after
+		// its visible label changes. Make both changes in one undo step.
+		body += e.doc.Source()[span.End:r.linkSuffix.Start] + r.linkReplacement
+		span.End = r.linkSuffix.End
+	}
+	e.doc.Replace(span, body)
 	e.endTyping()
 	e.editAtByte(r.span.Start + len(left) + len(text))
 	return true
@@ -269,6 +346,7 @@ func (e *Editor) editAtByte(at int) {
 		e.Activate(i)
 		e.caret = doc.RuneOffset(e.draft, at-e.draftSpan.Start)
 		e.refocusItem()
+		e.rememberEditCaret()
 		e.scrollTo = i
 		return
 	}
@@ -276,6 +354,7 @@ func (e *Editor) editAtByte(at int) {
 		e.Activate(i)
 		e.caret = doc.RuneLen(e.draft)
 		e.refocusItem()
+		e.rememberEditCaret()
 		e.scrollTo = i
 		return
 	}
@@ -297,9 +376,17 @@ func (e *Editor) commitPageSelection(c *ui.Context, page ui.Element, hadSelectio
 	if !page.FocusWithin() && state.whole && !state.proxy {
 		state.whole, state.rangeAt = false, nil
 	}
+	if state.proxy {
+		// With focus in the input receiver, the app owns this selection.
+		return
+	}
 	if state.whole {
 		state.parts = parts
 		e.pageSel = 1
+		if page.FocusWithin() {
+			state.proxy, state.focusProxy = true, true
+			c.AnimationFrame()
+		}
 		return
 	}
 	e.pageSel = len(parts)
@@ -325,11 +412,15 @@ func (e *Editor) commitPageSelection(c *ui.Context, page ui.Element, hadSelectio
 		e.Commit()
 		c.AnimationFrame()
 	}
-	if slices.Equal(parts, state.parts) && state.rangeAt != nil && state.rangeAt.revision == e.doc.Revision() {
-		return
+	if !slices.Equal(parts, state.parts) || state.rangeAt == nil || state.rangeAt.revision != e.doc.Revision() {
+		state.rangeAt = e.mapPageSelection(parts)
+		state.parts = parts
 	}
-	state.rangeAt = e.mapPageSelection(parts)
-	state.parts = parts
+	if state.rangeAt != nil && !state.pointer.held && page.FocusWithin() {
+		state.capturePageEndpoints()
+		state.proxy, state.focusProxy = true, true
+		c.AnimationFrame()
+	}
 }
 
 func (e *Editor) previewTextBlock(b doc.Block) bool {
@@ -357,6 +448,18 @@ func (e *Editor) mapPageSelection(parts []ui.SelectedText) *pageRange {
 	}
 	if p.extend && first.ID == last.ID && p.down == p.up {
 		firstHint, lastHint = p.down, p.up
+	}
+	if p.extend && first.ID != last.ID && p.down >= 0 && p.down == p.up && state.firstID == 0 && state.lastID == 0 {
+		if p.extendAnchor >= 0 && p.extendAnchor != p.up && p.up >= 0 {
+			firstHint, lastHint = min(p.extendAnchor, p.up), max(p.extendAnchor, p.up)
+		} else {
+			switch state.keyDirection {
+			case 1:
+				firstHint = p.down
+			case -1:
+				lastHint = p.down
+			}
+		}
 	}
 	if first.ID != 0 && first.ID == state.firstID {
 		firstHint = state.first
@@ -424,6 +527,8 @@ type inlineShell struct {
 	first, last int // rune bounds in the paragraph
 	start, end  int // full span in the block's source
 	open, close string
+	suffixAt    int
+	suffix      string
 }
 
 // inlineBounds follows the parser's source offsets. A supported entity or
@@ -455,7 +560,22 @@ func inlineBounds(src string, inls []parser.Inline) (text string, starts, ends [
 						if lo < in.Start || hi < lo || hi > in.End {
 							return false
 						}
-						shells = append(shells, inlineShell{n, len(starts), in.Start, in.End, src[in.Start:lo], src[hi:in.End]})
+						shell := inlineShell{first: n, last: len(starts), start: in.Start, end: in.End,
+							open: src[in.Start:lo], close: src[hi:in.End]}
+						if in.Kind == parser.Link {
+							if last := referenceClose(src, in, inls[i+1:next]); last > hi {
+								suffix := strings.TrimSpace(src[last:in.End])
+								if suffix == "" || suffix == "[]" {
+									// A shortcut or collapsed reference uses the displayed
+									// text as its label. Preserve the resolved destination
+									// when an edit leaves only part of that text.
+									shell.suffixAt = last
+									shell.suffix = inlineLinkSuffix(in.Dest, in.Title)
+									shell.close = src[hi:last] + shell.suffix
+								}
+							}
+						}
+						shells = append(shells, shell)
 					default:
 						return false
 					}
@@ -474,8 +594,10 @@ func inlineBounds(src string, inls []parser.Inline) (text string, starts, ends [
 			}
 			if show != "" {
 				switch in.Kind {
-				case parser.Math, parser.LineBreak, parser.SoftBreak:
-					starts, ends = append(starts, in.Start), append(ends, in.End)
+				case parser.Math, parser.FootnoteRef, parser.LineBreak, parser.SoftBreak:
+					for range show {
+						starts, ends = append(starts, in.Start), append(ends, in.End)
+					}
 				case parser.Code:
 					at := strings.Index(raw, show)
 					if at < 0 {
@@ -486,7 +608,8 @@ func inlineBounds(src string, inls []parser.Inline) (text string, starts, ends [
 						start := in.Start + at + off
 						starts, ends = append(starts, start), append(ends, start+utf8.RuneLen(r))
 					}
-					shells = append(shells, inlineShell{n, len(starts), in.Start, in.End, raw[:at], raw[at+len(show):]})
+					shells = append(shells, inlineShell{first: n, last: len(starts), start: in.Start, end: in.End,
+						open: raw[:at], close: raw[at+len(show):]})
 				case parser.Text, parser.Mention, parser.Reference:
 					at := in.Start
 					for _, r := range show {
@@ -539,6 +662,11 @@ func (e *Editor) planPageRange(a mdSeg, from int, z mdSeg, to int) *pageRange {
 	zText, za, ze, zw, zOK := inlineBounds(src[zb.Start:zb.End], z.inlines)
 	if !aOK || !zOK || aText != a.text || zText != z.text || from < 0 || from > len(aa) || to < 0 || to > len(za) ||
 		(a.block == z.block && from >= to) {
+		return nil
+	}
+	// An inline such as a two-digit footnote marker is atomic in source.
+	if from > 0 && from < len(aa) && ae[from-1] > aa[from] ||
+		to > 0 && to < len(za) && ze[to-1] > za[to] {
 		return nil
 	}
 	same := a.block == z.block
@@ -600,8 +728,14 @@ func (e *Editor) planPageRange(a mdSeg, from int, z mdSeg, to int) *pageRange {
 		if w.first == to {
 			hi = min(hi, w.start)
 		}
-		if w.first < to && to < w.last && !(same && w.first < from) {
-			after.WriteString(w.open)
+		if w.first < to && to < w.last {
+			if !(same && w.first < from) {
+				after.WriteString(w.open)
+			}
+			if w.suffix != "" {
+				r.linkSuffix = doc.Span{Start: zb.Start + w.suffixAt, End: zb.Start + w.end}
+				r.linkReplacement = w.suffix
+			}
 		}
 	}
 	r.span = doc.Span{Start: ab.Start + lo, End: zb.Start + hi}
@@ -614,9 +748,7 @@ func (e *Editor) planPageRange(a mdSeg, from int, z mdSeg, to int) *pageRange {
 }
 
 func (e *Editor) pageRangeTip(c *ui.Context, t *ui.Theme) {
-	if composing := e.pageEdit.composing; composing != "" {
-		ui.Text(c, composing).FontSize(13).TextColor(t.Text)
-	} else if e.pageEdit.whole {
+	if e.pageEdit.whole {
 		ui.Text(c, locales.DocumentSelected()).FontSize(13).TextColor(t.TextMuted)
 	} else if e.pageSel > 0 && e.pageEdit.rangeAt == nil {
 		ui.Text(c, locales.SelectSourceToEdit()).FontSize(13).TextColor(t.TextMuted)

@@ -2,6 +2,7 @@ package editor
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -145,31 +146,31 @@ func (e *Editor) sourceSegments() []mdSeg {
 	if e.selectionMap != nil && e.selectionMapRev == rev && e.selectionMapMath == e.sh.Math {
 		return e.selectionMap
 	}
-	src := e.doc.Source()
+	d := e.previewParser()
+	src := d.Source()
 	out := []mdSeg{}
-	for i := range e.doc.Blocks() {
-		b, ok := e.doc.Block(i)
-		if !ok {
-			continue
-		}
-		text := strings.TrimRight(src[b.Start:b.End], "\n")
-		// The same syntax the page reads: a formula between single dollars
-		// is one object there, and has to be one here for its source to be
-		// found.
-		ext := parser.Default
-		if e.sh.Math {
-			ext |= parser.ExtDollarMath
-		}
-		d := parser.New(ext)
-		d.Set(text)
-		for k := 0; k < d.Len(); k++ {
+	for i, b := range e.doc.Blocks() {
+		text := src[b.Start:b.End]
+		for k := b.Index; k < d.Block(b.Index).Next; k++ {
 			pb := d.Block(k)
 			switch pb.Kind {
 			case parser.Paragraph, parser.Heading, parser.TableCell:
 			default:
 				continue
 			}
-			inlines := d.Inlines(k)
+			inlines := slices.Clone(d.Inlines(k))
+			for j := range inlines {
+				inlines[j].Start -= b.Start
+				inlines[j].End -= b.Start
+				if inlines[j].Kind == parser.FootnoteRef {
+					label := inlines[j].Text
+					if number := e.doc.FootnoteNumber(label); number > 0 {
+						inlines[j].Text = strconv.Itoa(number)
+					} else {
+						inlines[j].Text = "[^" + label + "]"
+					}
+				}
+			}
 			if seg, ok := segmentOf(text, b.Start, inlines); ok {
 				seg.block, seg.inlines = i, inlines
 				seg.top = pb.Parent == 0 && e.previewTextBlock(b) && pb.Kind == b.Kind
@@ -211,8 +212,14 @@ func segmentOf(src string, base int, inls []parser.Inline) (mdSeg, bool) {
 			at = append(at, base+in.Start)
 			ends = append(ends, base+in.End)
 			continue
-		case parser.Text, parser.Code, parser.HTML,
-			parser.FootnoteRef, parser.Mention, parser.Reference:
+		case parser.FootnoteRef:
+			text.WriteString(in.Text)
+			for range in.Text {
+				at = append(at, base+in.Start)
+				ends = append(ends, base+in.End)
+			}
+			continue
+		case parser.Text, parser.Code, parser.HTML, parser.Mention, parser.Reference:
 			shown = in.Text
 		case parser.SoftBreak:
 			shown = " "
@@ -248,7 +255,17 @@ func segmentOf(src string, base int, inls []parser.Inline) (mdSeg, bool) {
 // pointer as it reads, the source of it as Markdown, or the whole page.
 func (e *Editor) selectMenu(c *ui.Context, m *ui.Menu, page ui.Element) {
 	rangeAt := e.pageEdit.rangeAt
+	if e.pageEdit.proxy && rangeAt != nil && e.pageEdit.hasContextBlock {
+		if b, ok := e.doc.Block(e.pageEdit.contextBlock); ok &&
+			(b.End <= rangeAt.span.Start || b.Start >= rangeAt.span.End) {
+			e.blockMenu(c, m, e.pageEdit.contextBlock)
+			return
+		}
+	}
 	parts := page.SelectedTexts()
+	if e.pageEdit.proxy {
+		parts = e.pageEdit.parts
+	}
 	writable := rangeAt != nil && rangeAt.revision == e.doc.Revision() && rangeAt.span.Start < rangeAt.span.End
 	if !writable && len(parts) == 0 {
 		if e.pageEdit.hasContextBlock {
@@ -262,8 +279,9 @@ func (e *Editor) selectMenu(c *ui.Context, m *ui.Menu, page ui.Element) {
 		e.editPageRange("cut")
 	}
 	if m.Item(locales.Copy()).Chosen() {
+		e.pageEdit.focusProxy = e.pageEdit.proxy
 		if e.pageEdit.whole {
-			e.copyWholeRange()
+			e.copyPageRange()
 		} else {
 			c.Services().WriteClipboardData(e.copySelection(parts))
 		}
@@ -281,10 +299,12 @@ func (e *Editor) selectMenu(c *ui.Context, m *ui.Menu, page ui.Element) {
 	it := m.Item(locales.CopyAsMarkdown())
 	if e.pageEdit.whole {
 		if it.Chosen() {
+			e.pageEdit.focusProxy = e.pageEdit.proxy
 			c.Services().WriteClipboard(e.doc.Source())
 		}
 	} else if md, ok := e.markSelection(parts); ok {
 		if it.Chosen() {
+			e.pageEdit.focusProxy = e.pageEdit.proxy
 			c.Services().WriteClipboard(md)
 		}
 	} else {

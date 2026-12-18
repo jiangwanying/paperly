@@ -6,7 +6,7 @@
 
 The block under the caret shows its source; everything else always looks the way it will when you save.
 
-[![Version](https://img.shields.io/badge/version-0.2.0_preview-blue)](#) [![Built with MyGo](https://img.shields.io/badge/built%20with-MyGo-3B82F6)](https://mygo.run) [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#) [![License](https://img.shields.io/badge/license-MIT-green)](#) [![Tests](https://img.shields.io/badge/tests-go%20test%20.%2F...-success)](#build-from-source)
+[![Version](https://img.shields.io/badge/version-0.2.1_preview-blue)](#) [![Built with MyGo](https://img.shields.io/badge/built%20with-MyGo-3B82F6)](https://mygo.run) [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#) [![License](https://img.shields.io/badge/license-MIT-green)](#) [![Tests](https://img.shields.io/badge/tests-go%20test%20.%2F...-success)](#build-from-source)
 
 <img src="testdata/shots/promo.jpg" alt="Paperly: block-level live preview, source only where the caret is" width="880">
 
@@ -15,7 +15,7 @@ The block under the caret shows its source; everything else always looks the way
 </div>
 
 > [!IMPORTANT]
-> **v0.2.0 preview** lets you drag across paragraphs and type, delete, cut, or paste over the selection. It also renders Mermaid flowcharts, sequence diagrams, and state diagrams offline.
+> **v0.2.1 preview** improves input method composition and undo across paragraphs, and recognizes YAML metadata, reference links, and footnotes in existing Markdown documents.
 >
 > Found a bug, something that feels off, or a feature you want? [Open an issue](https://github.com/jiangwanying/paperly/issues); a [pull request](https://github.com/jiangwanying/paperly/pulls) is even more welcome.
 
@@ -140,10 +140,11 @@ flowchart TD
 ```
 ````
 
+- **Existing documents** can resolve reference links and footnotes defined elsewhere in the file. Click a footnote marker to locate its definition. YAML front matter at the start of a file is shown as a separate metadata block and can be opened to edit the original YAML.
 - **Task lists** have clickable checkboxes in the preview. Changes update the Markdown, can be undone and are written to the file when you save.
 - **Focus mode** (F8) dims the other blocks while you edit. **Typewriter mode** (F9) follows the caret while editing blocks. Each window has its own toggles.
-- **Editing across paragraphs** works from the preview. Drag across paragraphs to select text, then type, delete, cut or paste. Undo restores the edit in one step. Right-click the selection to copy it as Markdown. **Edit → Select Entire Document** (`⇧⌘A` on macOS or `Ctrl+Shift+A` on Windows/Linux) includes images and code blocks. Use source mode to edit selections that start or end inside a table cell, code block or another complex element.
-- Let `⌥` go and the selection stays; a click drops it, and the next one opens the paragraph's source again
+- **Editing across paragraphs** works from the preview. Drag across paragraphs to select text, then use an input method to replace it, or delete, cut, or paste. Canceling composition keeps the selection. Undo restores the original text and selection, and redo puts the caret back after the replacement. Right-click the selection to copy it as Markdown. **Edit → Select Entire Document** (`⇧⌘A` on macOS or `Ctrl+Shift+A` on Windows/Linux) includes images and code blocks. Use source mode for selections that start or end inside a table cell, code block, or another complex element.
+- Click to clear the preview selection, then click a paragraph again to edit its source.
 - **PDF export** (`⇧⌘E`) produces A4 pages with page numbers and heading bookmarks. Long paragraphs, code blocks and tables continue across pages, with breaks between lines where possible. Each page is an image, so you cannot select or search the text.
 - **Find and replace**: block by block, hits highlighted (the colour is yours to choose)
 - **Outline panel**: the heading structure of the whole document, click to jump. Use **Paragraph → Insert Table of Contents** to add a `[TOC]` marker. The contents update as headings change and appear in PDF exports.
@@ -254,7 +255,7 @@ Download from [Releases](https://github.com/jiangwanying/paperly/releases):
 
 Choose an asset from [Releases](https://github.com/jiangwanying/paperly/releases). Select `amd64` for x64 or `arm64` for ARM64.
 
-- **Debian / Ubuntu** users can download the `.deb` and run `sudo apt install ./paperly_0.2.0_amd64.deb` from the download directory. On ARM64, replace `amd64` with `arm64` in the filename.
+- **Debian / Ubuntu** users can download the `.deb` and run `sudo apt install ./paperly_0.2.1_amd64.deb` from the download directory. On ARM64, replace `amd64` with `arm64` in the filename.
 - **Other distributions** can use `paperly-x.y.z-linux-amd64.tar.gz` or its arm64 counterpart. Extract the archive into a separate directory, keep the files together and run `./paperly` there. The desktop environment needs GTK 3.
 
 For a local build, see [Build from source](#build-from-source).

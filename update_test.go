@@ -1,6 +1,71 @@
 package main
 
-import "testing"
+import (
+	"errors"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+
+	"paperly/locales"
+)
+
+func TestUpdateResultView(t *testing.T) {
+	a := NewApp(DefaultSettings(), "")
+	const current, newer = "0.2.1", "0.2.2"
+	networkErr := errors.New("network unavailable")
+	for _, tc := range []struct {
+		name, latest, title, detail string
+		fetchErr                    error
+		wantDownload                bool
+	}{
+		{"current", current, locales.UpToDate(), locales.UpToDateDetail(current), nil, false},
+		{"newer", newer, locales.UpdateFound(newer), locales.UpdateFoundDetail(current, newer), nil, true},
+		{"failed", "", locales.UpdateFailed(), locales.UpdateFailedDetail(networkErr.Error()), networkErr, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result := updateResultForRelease(current, tc.latest, tc.fetchErr)
+			if result.download != tc.wantDownload {
+				t.Fatalf("download available = %v, want %v", result.download, tc.wantDownload)
+			}
+			var closed, downloaded int
+			newDialog := func() *ui.Tester {
+				tt := ui.NewTester(func(c *ui.Context) {
+					a.updateView(c, result, func() { closed++ }, func() { downloaded++ })
+				}, updateWindowWidth, updateWindowHeight)
+				tt.Frame()
+				tt.Frame()
+				return tt
+			}
+			tt := newDialog()
+			if icon, ok := tt.AccessByRole(ui.RoleImage, "Paperly"); !ok || icon.Bounds.W <= 0 || icon.Bounds.H <= 0 {
+				t.Fatal("Paperly icon is missing from the update result")
+			}
+			for _, label := range []string{tc.title, tc.detail, locales.Ok()} {
+				if bounds, ok := tt.Find(label); !ok || bounds.W <= 0 || bounds.H <= 0 {
+					t.Errorf("%q is missing from the update result", label)
+				}
+			}
+			if _, ok := tt.AccessByRole(ui.RoleButton, locales.OpenDownloadPage()); ok != tc.wantDownload {
+				t.Errorf("download button visible = %v, want %v", ok, tc.wantDownload)
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			if closed != 1 || downloaded != 0 {
+				t.Fatalf("Escape closed %d times and opened %d downloads", closed, downloaded)
+			}
+			tt = newDialog()
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			wantDownloads := 0
+			if tc.wantDownload {
+				wantDownloads = 1
+			}
+			if closed != 2 || downloaded != wantDownloads {
+				t.Fatalf("Enter brought the totals to %d closes and %d downloads", closed, downloaded)
+			}
+		})
+	}
+}
 
 // newerThan compares the build's version with the newest release's: the
 // three numbers count up, unreadable ones never count as newer.

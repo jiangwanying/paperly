@@ -5,6 +5,7 @@ import (
 	"image"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown/parser"
 
 	"paperly/internal/doc"
 )
@@ -79,20 +80,24 @@ func NewExporter(src, dir string, sh *Shared, opt PageOptions) (*Exporter, error
 	e.printWidth = opt.Width
 	e.printImages = opt.RemoteImages
 	n := e.doc.Len()
-	if n == 0 {
+	first := 0
+	if b, ok := e.doc.Block(0); ok && b.Kind == parser.Frontmatter {
+		first = 1
+	}
+	if n == first {
 		return &Exporter{e: e, opt: opt}, nil
 	}
 
 	// The whole document is laid out once in a short frame: every block
 	// takes the room it needs, whether or not the frame can show it.
-	tt := ui.NewTester(e.pageView(span{to: n}), int(opt.Width), 1)
+	tt := ui.NewTester(e.pageView(span{from: first, to: n}), int(opt.Width), 1)
 	tt.SetScale(opt.Scale)
 	tt.Frame()
 
 	x := &Exporter{e: e, opt: opt}
-	page := span{}
+	page := span{from: first}
 	y := float32(0)
-	for i := 0; i < n; i++ {
+	for i := first; i < n; i++ {
 		h := e.heights[i]
 		if h <= 0 {
 			// A block that did not measure—a rule, say—still takes a line.

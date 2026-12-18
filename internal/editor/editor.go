@@ -18,15 +18,17 @@ import (
 // Editor is one window's view of a document. Its fields are read and
 // changed on the main thread, by the view and by the commands.
 type Editor struct {
-	doc    *doc.Doc
-	sh     *Shared
-	md     markdown.Options
-	mdBase *markdown.Theme // the document's own theme, before the find color
-	mdMark *markdown.Theme // and with it, while the find bar is open
-	ui     *ui.Theme
-	style  int // the Shared.Style the themes were built for
-	win    *mygo.Window
-	file   *mygo.Document[string] // nil when the editor shows a document of its own
+	doc          *doc.Doc
+	sh           *Shared
+	md           markdown.Options
+	previewDoc   *parser.Document
+	footnoteJump int
+	mdBase       *markdown.Theme // the document's own theme, before the find color
+	mdMark       *markdown.Theme // and with it, while the find bar is open
+	ui           *ui.Theme
+	style        int // the Shared.Style the themes were built for
+	win          *mygo.Window
+	file         *mygo.Document[string] // nil when the editor shows a document of its own
 
 	svc         ui.Services    // the window's clipboard and files, from the last frame
 	findOpen    bool           // the find bar shows
@@ -123,6 +125,8 @@ type Editor struct {
 	codeLanguage, codeLanguageSource   string
 	draftPairs, itemPairs, sourcePairs pairInput
 	sourceA                            int
+	inputAnchor, inputHead             int
+	inputHistory                       *savedInputSelection
 	sourceSelection                    *textSelection
 	printWidth                         float32 // page width when rendering a PDF
 }
@@ -154,6 +158,7 @@ func (e *Editor) Attach(win *mygo.Window, file *mygo.Document[string]) {
 // history. MyGo saves and backs up the content passed to Set, including
 // changes in a block that has not been committed yet.
 func (e *Editor) documentChanged(src string) {
+	e.inputHistory = nil
 	if e.pageSel != 0 {
 		e.clearPageRange()
 	}
@@ -358,6 +363,8 @@ func (e *Editor) startAt(at int) {
 
 // Cancel drops the block being written.
 func (e *Editor) Cancel() {
+	e.inputHistory = nil
+	e.inputAnchor, e.inputHead = 0, 0
 	e.followedCaret = caretPosition{}
 	e.selectionAfter = nil
 	e.draftSpan = doc.Span{}
@@ -662,6 +669,8 @@ type snapshot struct {
 	active  int
 	pending bool
 	at      int
+	input   *savedInputSelection
+	page    *savedPageSelection
 }
 
 // histEntry is a snapshot with what the step after it is joined to: the steps
@@ -674,7 +683,10 @@ type histEntry struct {
 
 // snapshot is the editor as it stands.
 func (e *Editor) snapshot() snapshot {
-	return snapshot{src: e.doc.Source(), active: e.active, pending: e.pending, at: e.at}
+	s := snapshot{src: e.doc.Source(), active: e.active, pending: e.pending, at: e.at}
+	s.input = e.savedInput()
+	s.page = e.savedPage()
+	return s
 }
 
 // endTyping separates a command or a mode switch from a run of typing.
@@ -689,6 +701,11 @@ func (e *Editor) endTyping() {
 // once rather than a letter at a time.
 func (e *Editor) record() {
 	n := e.snapshot()
+	if prior := e.inputHistory; prior != nil && n.input != nil && prior.revision == e.doc.Revision() &&
+		prior.active == n.input.active && prior.item == n.input.item && prior.source == n.input.source {
+		n.input = prior
+	}
+	e.inputHistory = nil
 	if k := len(e.desc); k > 0 {
 		last := &e.desc[k-1]
 		// Saving ends a typing group, even when the writer immediately
@@ -744,7 +761,18 @@ func (e *Editor) restore(s snapshot) {
 	e.Cancel()
 	e.caret, e.selA, e.selB = -1, 0, 0
 	e.doc.SetSource(s.src)
+	e.draftPairs, e.itemPairs, e.sourcePairs = pairInput{}, pairInput{}, pairInput{}
 	if e.source {
+		if s.input != nil && s.input.source {
+			e.sourceSelection = &textSelection{s.input.anchor, s.input.head}
+		} else if s.page != nil {
+			r := s.page.rangeAt.span
+			e.sourceSelection = &textSelection{doc.RuneOffset(s.src, r.Start), doc.RuneOffset(s.src, r.End)}
+		}
+		return
+	}
+	if s.page != nil {
+		e.restorePage(s.page)
 		return
 	}
 	if s.pending {
@@ -752,12 +780,7 @@ func (e *Editor) restore(s snapshot) {
 	} else if s.active >= 0 {
 		e.Activate(s.active)
 	}
-	e.selA = doc.RuneLen(e.draft)
-	if e.itemLine >= 0 {
-		e.selA = doc.RuneLen(e.lineDraft)
-		e.itemCaret = e.selA
-	}
-	e.selB = e.selA
+	e.restoreInput(s.input)
 }
 
 // DeleteBlock takes a block out of the document, and the blank lines around
@@ -953,6 +976,8 @@ func (e *Editor) ensureTheme(c *ui.Context) *ui.Theme {
 			// The formulas show as their TeX, and the dollars stay dollars.
 			e.md.Extensions = parser.Default
 		}
+		e.md.EnableFrontmatter()
+		e.md.Extensions &^= parser.ExtFrontmatter // enabled only for the actual metadata block
 		e.mdBase, e.mdMark = md, nil
 		e.ui = ut
 	}
@@ -962,6 +987,12 @@ func (e *Editor) ensureTheme(c *ui.Context) *ui.Theme {
 // View builds the window: the panel at the left if one shows, the page, and
 // the bar under it.
 func (e *Editor) View(c *ui.Context) {
+	if e.footnoteJump != 0 {
+		if i, ok := e.doc.FootnoteBlock(e.footnoteJump); ok {
+			e.scrollTo = i
+		}
+		e.footnoteJump = 0
+	}
 	defer e.applyTask(c)
 	defer e.applyImageDrop(c)
 	t := e.ensureTheme(c)
@@ -1118,7 +1149,7 @@ func (e *Editor) canvas(c *ui.Context) {
 		page = e.selectable(page)
 		page = page.ContextMenu(func(m *ui.Menu) { e.selectMenu(c, m, page) })
 		if e.pageEdit.proxy {
-			page.Focusable().AutoFocus().TextCaret(ui.Rect{Y: 28, H: e.sh.Size}).HandleInput(e.handleWholeInput)
+			e.bindPageInput(page)
 		}
 		page.Children(func() {
 			centerWriting := e.typewriterMode && e.editing()
@@ -1161,6 +1192,7 @@ func (e *Editor) canvas(c *ui.Context) {
 				bottom = max(bottom, e.pageH/2)
 			}
 			room(ui.Box(c).Grow(1).MinHeight(bottom))
+			e.showPageComposition(c, page.Bounds())
 		})
 		e.commitPageSelection(c, page, hadSelection)
 		room(ui.Box(c).Grow(1))
@@ -1318,7 +1350,6 @@ func (e *Editor) block(c *ui.Context, i int) {
 	// The view takes no selection of its own (ShareSelection), so the click
 	// and the menu of the block around it get the pointer.
 	original := e.doc.Source()[b.Start:b.End]
-	src := original
 	col := ui.Column(c.Key(i)).Padding(e.above(i), 0)
 	if !e.selecting(c) && !e.previewTextBlock(b) {
 		col.ContextMenu(func(m *ui.Menu) { e.blockMenu(c, m, i) })
@@ -1346,14 +1377,15 @@ func (e *Editor) block(c *ui.Context, i int) {
 	// wrap — a code block, a table's rules — is tinted as a whole instead.
 	// A block left as it is shows its pictures, whose addresses are made as
 	// Markdown takes them.
-	if marked, ok := e.markedSource(i); ok {
-		src = marked
-	} else {
-		// Code is shown as it is written: no address in it is a picture.
-		if b.Kind != parser.CodeBlock && b.Kind != parser.HTMLBlock && b.Kind != parser.MathBlock {
-			src = readableSrc(src)
-		}
-		if any, _ := e.blockHit(i); any {
+	var overlays []doc.Span
+	if span, selected := e.pageSelectionSpan(i); selected {
+		overlays = append(overlays, span)
+	}
+	src, marked := e.previewBlockSource(i, overlays...)
+	if !marked {
+		if len(overlays) > 0 {
+			col.Background(c.Theme().Accent.Alpha(0.18))
+		} else if any, _ := e.blockHit(i); any {
 			col.Background(e.highlightColor().Alpha(0.12))
 		}
 	}
@@ -1367,6 +1399,17 @@ func (e *Editor) block(c *ui.Context, i int) {
 				e.drawImageBlock(c, picture)
 				return
 			}
+		}
+		if b.Kind == parser.FootnoteDefinition {
+			e.footnoteView(c, b, original, src)
+			return
+		}
+		if len(overlays) > 0 && marked {
+			theme := e.md.Theme
+			on := *theme
+			on.Mark = c.Theme().Accent.Alpha(0.24)
+			e.md.Theme = &on
+			defer func() { e.md.Theme = theme }()
 		}
 		e.taskView(c, src, original, b.Start)
 	})
@@ -1409,7 +1452,7 @@ func (e *Editor) culled(i int) bool {
 	// A block left out of the frame takes its text with it, and a
 	// selection running through it could not hold what it does not show:
 	// while the page selects, every block is laid out.
-	if e.selMode {
+	if e.selMode && !e.pageEdit.proxy {
 		return false
 	}
 	h, known := e.heights[i]
@@ -1495,17 +1538,17 @@ func (e *Editor) editArea(c *ui.Context) {
 		// As the item's input does: the mirror takes the caret at once.
 		ta.SetTextSelection(e.caret, e.caret)
 		e.selA, e.selB = e.caret, e.caret
-		head = e.caret
 		e.caret = -1
 	}
 	e.queuedSelection(ta, 0)
 	_, code := readCodeFence(e.draft)
-	if bindPairs(ta, &e.draft, &e.draftPairs, code) && e.pending {
+	if bindPairs(ta, &e.draft, &e.draftPairs, code, e.observeHistoryInput) && e.pending {
 		a, b := ta.TextSelection()
 		e.selectionAfter = &textSelection{a, b}
 	}
 	e.selA, e.selB = ta.TextSelection()
-	e.followCaret(c, ta, -1, -1, head, e.draft)
+	e.inputAnchor, e.inputHead = ta.TextAnchorCaret()
+	e.followCaret(c, ta, -1, -1, e.inputHead, e.draft)
 	// Every character reaches the document, so that the file and its edited
 	// dot follow what is on the screen.
 	ta.OnChange(e.sync)

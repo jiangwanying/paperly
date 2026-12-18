@@ -32,6 +32,9 @@ type App struct {
 	prefsTab    string                // the category it shows
 	prefsFilter string                // what its search field holds
 
+	updateWindow   *mygo.Window // the Windows update result, while it is open
+	updateChecking bool         // UI thread, one request at a time
+
 	mu   sync.Mutex
 	docs *mygo.Documents[string]
 	wins map[*mygo.Window]*editor.Editor

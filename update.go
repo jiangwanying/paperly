@@ -13,6 +13,7 @@ import (
 	"paperly/locales"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 )
 
 // The project's home on GitHub, and the endpoint that names the newest
@@ -23,46 +24,125 @@ const (
 	releaseAPI  = "https://api.github.com/repos/jiangwanying/paperly/releases/latest"
 )
 
-// checkForUpdates asks GitHub which release is newest and tells the user,
-// on a thread the dialog is allowed to run on. The dialog's choices act at
-// once: a newer release opens its download page, the rest just close.
-func checkForUpdates() {
+type updateResult struct {
+	message  string
+	detail   string
+	download bool
+}
+
+// checkForUpdates is called on the UI thread. Only the request and the
+// blocking system dialog run in the worker.
+func (a *App) checkForUpdates(parent *mygo.Window) {
+	if a.updateWindow != nil && !a.updateWindow.IsDestroyed() {
+		a.updateWindow.Show()
+		return
+	}
+	if a.updateChecking {
+		return
+	}
+	if parent == nil {
+		parent = mygo.FocusedWindow()
+	}
+	a.updateChecking = true
 	go func() {
 		latest, err := fetchLatestRelease()
-		switch {
-		case err != nil:
-			updateDialog("Paperly", locales.UpdateFailed(), locales.UpdateFailedDetail(err.Error()),
-				[]string{locales.Ok()}, func(int) {})
-		case newerThan(version, latest):
-			updateDialog("Paperly", locales.UpdateFound(latest), locales.UpdateFoundDetail(version, latest),
-				[]string{locales.OpenDownloadPage(), locales.Ok()},
-				func(b int) {
-					if b == 0 {
-						openURL(releasesURL)
-					}
-				})
-		default:
-			updateDialog("Paperly", locales.UpToDate(), locales.UpToDateDetail(version),
-				[]string{locales.Ok()}, func(int) {})
+		result := updateResultForRelease(version, latest, err)
+		if runtime.GOOS != "windows" {
+			result.showSystemDialog()
 		}
+		mygo.RunOnMain(func() {
+			a.updateChecking = false
+			if runtime.GOOS == "windows" {
+				a.showWindowsUpdate(parent, result)
+			}
+		})
 	}()
 }
 
-// updateDialog shows a dialog of the update check, and hands the chosen
-// button's index to onChoose once it closes.
-func updateDialog(title, message, detail string, buttons []string, onChoose func(int)) {
-	go func() {
-		r, err := mygo.Dialog.Message(mygo.MessageOptions{
-			Title:   title,
-			Message: message,
-			Detail:  detail,
-			Buttons: buttons,
-		})
-		if err != nil {
-			return
+func updateResultForRelease(current, latest string, err error) updateResult {
+	switch {
+	case err != nil:
+		return updateResult{message: locales.UpdateFailed(), detail: locales.UpdateFailedDetail(err.Error())}
+	case newerThan(current, latest):
+		return updateResult{message: locales.UpdateFound(latest), detail: locales.UpdateFoundDetail(current, latest), download: true}
+	default:
+		return updateResult{message: locales.UpToDate(), detail: locales.UpToDateDetail(current)}
+	}
+}
+
+func (r updateResult) showSystemDialog() {
+	opts := mygo.MessageOptions{
+		Title:   "Paperly",
+		Message: r.message,
+		Detail:  r.detail,
+		Buttons: []string{locales.Ok()},
+	}
+	if r.download {
+		opts.Buttons = []string{locales.OpenDownloadPage(), locales.Ok()}
+		opts.CancelButton = 1
+	}
+	answer, err := mygo.Dialog.Message(opts)
+	if err == nil && r.download && answer.Button == 0 {
+		openURL(releasesURL)
+	}
+}
+
+const updateWindowWidth, updateWindowHeight = 420, 230
+
+// The Windows system dialog only exposes preset icons. Use a MyGo child
+// window so the result can display the same Paperly icon as About.
+func (a *App) showWindowsUpdate(parent *mygo.Window, result updateResult) {
+	if parent == nil || parent.IsDestroyed() {
+		parent = mygo.FocusedWindow()
+	}
+	var w *mygo.Window
+	w = mygo.NewWindow(mygo.WindowOptions{
+		Title:             "Paperly",
+		Width:             updateWindowWidth,
+		Height:            updateWindowHeight,
+		UseContentSize:    true,
+		Hidden:            true,
+		DisableResize:     true,
+		DisableFullScreen: true,
+		Parent:            parent,
+		Modal:             parent != nil,
+		Content: ui.View(func(c *ui.Context) {
+			a.updateView(c, result, func() { w.Close() }, func() { openURL(releasesURL) })
+		}),
+	})
+	w.SetMenu(mygo.NewMenu(nil))
+	w.OnClosed(func() { a.updateWindow = nil })
+	a.updateWindow = w
+	w.Show()
+}
+
+func (a *App) updateView(c *ui.Context, result updateResult, closePanel, openDownload func()) {
+	c.SetTheme(a.shared.Look(c.Theme()))
+	c.OnShortcut(0, ui.KeyEscape, closePanel)
+
+	ui.Column(c).Fill().Padding(18, 24).Gap(12).Children(func() {
+		if icon := appIcon(); icon != nil {
+			ui.Image(c, icon).Width(48).Height(48).AlignSelf(ui.Center).Label("Paperly")
 		}
-		onChoose(r.Button)
-	}()
+		ui.Scroll(c).Grow(1).Children(func() {
+			ui.Column(c).FillWidth().Gap(8).Children(func() {
+				ui.Text(c, result.message).FillWidth().FontSize(18).Bold().TextAlign(ui.Center)
+				ui.Text(c, result.detail).FillWidth().FontSize(14).TextAlign(ui.Center)
+			})
+		})
+		ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
+			label, action := locales.Ok(), closePanel
+			if result.download {
+				ui.Button(c, locales.Ok()).OnClick(closePanel)
+				label = locales.OpenDownloadPage()
+				action = func() {
+					closePanel()
+					openDownload()
+				}
+			}
+			ui.PrimaryButton(c, label).AutoFocus().OnClick(action)
+		})
+	})
 }
 
 // fetchLatestRelease asks the release API which version is newest. The

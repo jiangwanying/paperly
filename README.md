@@ -6,7 +6,7 @@
 
 光标落在哪里，哪里就露出源码；其余部分始终是你保存后看到的样子。
 
-[![Version](https://img.shields.io/badge/version-0.2.0_preview-blue)](#) [![Built with MyGo](https://img.shields.io/badge/built%20with-MyGo-3B82F6)](https://mygo.run) [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#) [![License](https://img.shields.io/badge/license-MIT-green)](#) [![Tests](https://img.shields.io/badge/tests-go%20test%20.%2F...-success)](#从源码构建)
+[![Version](https://img.shields.io/badge/version-0.2.1_preview-blue)](#) [![Built with MyGo](https://img.shields.io/badge/built%20with-MyGo-3B82F6)](https://mygo.run) [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#) [![License](https://img.shields.io/badge/license-MIT-green)](#) [![Tests](https://img.shields.io/badge/tests-go%20test%20.%2F...-success)](#从源码构建)
 
 <img src="testdata/shots/promo.jpg" alt="Paperly：块级活预览，光标处才露出源码" width="880">
 
@@ -15,7 +15,7 @@
 </div>
 
 > [!IMPORTANT]
-> **v0.2.0 预览版** 支持拖选跨段文字后直接输入、删除、剪切或粘贴，并可离线预览 Mermaid 流程图、时序图和状态图。
+> **v0.2.1 预览版** 改善跨段选区的中文输入与撤销，并识别 Typora 文档常用的 YAML 元数据、引用式链接和脚注。
 >
 > 遇到 bug、不顺手的地方，或者想要的功能，欢迎 [提 Issue](https://github.com/jiangwanying/paperly/issues)；想直接动手修，[提 PR](https://github.com/jiangwanying/paperly/pulls) 更受欢迎。
 
@@ -140,10 +140,11 @@ flowchart TD
 ```
 ````
 
+- **已有文档兼容**。引用式链接和脚注可以使用文档中其它位置的定义，点击脚注编号可定位。文件开头的 YAML Front Matter 显示为单独的元数据块，点开仍能编辑原始 YAML。
 - **任务列表**支持点击预览中的复选框。勾选后会更新 Markdown，可以撤销，再按保存写入文件。
 - **专注模式**（F8）淡化当前编辑块以外的内容。**打字机模式**（F9）在块编辑状态下随光标滚动，两种模式可按窗口独立开关。
-- **跨段编辑**：在预览中拖过多个段落即可选择文字，随后可以输入替换、删除、剪切或粘贴，并用一次撤销还原。右键选区可以「复制为 Markdown」。用「编辑 → 全选文档」（macOS 为 `⇧⌘A`，Windows/Linux 为 `Ctrl+Shift+A`）可把图片、代码块等一并选中。表格单元格内、代码块内等复杂选区可在源码模式编辑。
-- 松开 `⌥` 选区仍在；单击一下收掉选区，再点段落就回到改源码的编辑态
+- **跨段编辑**：在预览中拖过多个段落即可选择文字，再用中文输入法组字替换，或直接删除、剪切、粘贴。取消组字会保留原选区，撤销会恢复原文和选区，重做会把光标放回替换后的位置。右键选区可以「复制为 Markdown」。用「编辑 → 全选文档」（macOS 为 `⇧⌘A`，Windows/Linux 为 `Ctrl+Shift+A`）可把图片和代码块一并选中。表格单元格内、代码块内等复杂选区可在源码模式编辑。
+- 单击可收起预览选区，再次点击段落可进入块编辑。
 - **导出 PDF**（`⇧⌘E`）使用 A4 纸张，保留页码和标题书签。超长段落、代码块和表格会跨页，优先在行间分页。整页按图片输出，文字暂时无法选择或搜索。
 - **查找替换**：逐块定位、命中高亮（高亮颜色可自定义）
 - **大纲面板**列出全文标题结构，点击直达对应位置。使用「段落 → 插入目录」可在正文放入 `[TOC]`，Paperly 会随标题变化更新目录，并随文档导出 PDF。
@@ -254,7 +255,7 @@ Paperly 支持 macOS（Intel 与 Apple Silicon）、Windows（x64）与 Linux（
 
 从 [Releases](https://github.com/jiangwanying/paperly/releases) 选择适合处理器的文件。x64 选 `amd64`，ARM64 选 `arm64`。
 
-- **Debian / Ubuntu** 下载 `.deb`，在下载目录执行 `sudo apt install ./paperly_0.2.0_amd64.deb`。ARM64 用户将文件名中的 `amd64` 换成 `arm64`。
+- **Debian / Ubuntu** 下载 `.deb`，在下载目录执行 `sudo apt install ./paperly_0.2.1_amd64.deb`。ARM64 用户将文件名中的 `amd64` 换成 `arm64`。
 - **其他发行版** 下载 `paperly-x.y.z-linux-amd64.tar.gz` 或对应的 arm64 压缩包。解压到单独的目录，保留其中的配套文件，在该目录运行 `./paperly`。桌面环境需要 GTK 3。
 
 自行编译请参阅[从源码构建](#从源码构建)。

@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
+	"github.com/egoist/mygo/ui/markdown/parser"
 
 	"paperly/internal/doc"
 )
@@ -32,9 +33,18 @@ func (e *Editor) taskView(c *ui.Context, rendered, original string, start int) {
 		}
 		defer func() { e.md.OnTask = nil }()
 	}
+	e.markdownSlice(c, rendered, start)
+}
+
+func (e *Editor) markdownSlice(c *ui.Context, rendered string, start int) {
 	previous := e.mermaidBase
 	e.mermaidBase = start
 	defer func() { e.mermaidBase = previous }()
+	extensions := e.md.Extensions
+	if b, ok := e.doc.Block(0); ok && b.Start == start && b.Kind == parser.Frontmatter {
+		e.md.Extensions |= parser.ExtFrontmatter
+		defer func() { e.md.Extensions = extensions }()
+	}
 	markdown.View(c, rendered, &e.md)
 }
 

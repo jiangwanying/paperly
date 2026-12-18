@@ -13,6 +13,7 @@ import (
 // the document as it is typed, so that a save keeps it.
 func (e *Editor) ToggleSource() {
 	rangeAt := e.pageEdit.rangeAt
+	e.inputHistory = nil
 	e.clearPageRange()
 	e.endTyping()
 	if e.source {
@@ -71,8 +72,9 @@ func (e *Editor) sourceArea(c *ui.Context, t *ui.Theme) {
 				e.sourceA, e.sourceHead = e.sourceSelection.a, e.sourceSelection.b
 				e.sourceSelection = nil
 			}
-			bindPairs(ta, &e.sourceText, &e.sourcePairs, false)
+			bindPairs(ta, &e.sourceText, &e.sourcePairs, false, e.observeHistoryInput)
 			e.sourceA, e.sourceHead = ta.TextSelection()
+			e.inputAnchor, e.inputHead = ta.TextAnchorCaret()
 			e.sourceIndent(ta)
 		})
 	})

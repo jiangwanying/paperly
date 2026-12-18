@@ -27,13 +27,17 @@ type Doc struct {
 	src      string
 	p        *parser.Document
 	blocks   []Block
+	notes    []int       // document block indices, in numbering order
+	noteNums map[int]int // parser block index to number
 	rev      uint64
 	onChange func(string)
 }
 
 // New parses src into a document.
 func New(src string) *Doc {
-	d := &Doc{src: src, p: parser.Parse(src)}
+	parsed := parser.New(documentExtensions(src))
+	parsed.Set(src)
+	d := &Doc{src: src, p: parsed}
 	d.refresh()
 	return d
 }
@@ -68,6 +72,10 @@ func (d *Doc) OnChange(fn func(string)) { d.onChange = fn }
 
 func (d *Doc) changed() {
 	d.src = d.p.Source()
+	if ext := documentExtensions(d.src); d.p.Extensions() != ext {
+		d.p = parser.New(ext)
+		d.p.Set(d.src)
+	}
 	d.rev++
 	d.refresh()
 	if d.onChange != nil {
@@ -142,9 +150,28 @@ func (d *Doc) OffsetOfLine(line int) int {
 	return off
 }
 
+// FootnoteNumber resolves the first definition of a label, as MyGo does.
+func (d *Doc) FootnoteNumber(label string) int {
+	i, ok := d.p.Footnote(label)
+	if !ok {
+		return 0
+	}
+	return d.noteNums[i]
+}
+
+// FootnoteBlock is the editable block holding a numbered definition.
+func (d *Doc) FootnoteBlock(number int) (int, bool) {
+	if number < 1 || number > len(d.notes) {
+		return -1, false
+	}
+	return d.notes[number-1], true
+}
+
 // refresh rebuilds the block table, counting the lines in one pass.
 func (d *Doc) refresh() {
 	d.blocks = d.blocks[:0]
+	d.notes = d.notes[:0]
+	clear(d.noteNums)
 	line, pos := 1, 0
 	for i := range d.p.Children(0) {
 		b := d.p.Block(i)
@@ -159,6 +186,15 @@ func (d *Doc) refresh() {
 		if b.Kind == parser.Table {
 			for end < len(d.src) && d.src[end] != '\n' && d.src[end] != '\r' {
 				end++
+			}
+		}
+		if b.Kind == parser.FootnoteDefinition {
+			if first, ok := d.p.Footnote(b.Label()); ok && first == i {
+				d.notes = append(d.notes, len(d.blocks))
+				if d.noteNums == nil {
+					d.noteNums = make(map[int]int)
+				}
+				d.noteNums[i] = len(d.notes)
 			}
 		}
 		d.blocks = append(d.blocks, Block{

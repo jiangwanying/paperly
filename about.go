@@ -89,7 +89,7 @@ func (a *App) aboutView(c *ui.Context) {
 		// stand at the foot of the panel, as a dialog's do.
 		ui.Box(c).Grow(1)
 		a.aboutButton(c, t, locales.OpenGithub(), true, func() { openURL(repoURL) })
-		a.aboutButton(c, t, locales.CheckUpdates(), false, func() { checkForUpdates() })
+		a.aboutButton(c, t, locales.CheckUpdates(), false, func() { a.checkForUpdates(a.about) })
 		a.aboutButton(c, t, locales.Ok(), false, func() {
 			if a.about != nil {
 				a.about.Close()

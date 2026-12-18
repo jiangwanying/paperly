@@ -273,7 +273,7 @@ func (a *App) settingsPane(c *ui.Context, t *ui.Theme) {
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, locales.CurrentVersion()+"  v"+version).FontSize(13).TextColor(t.Text)
 				ui.Box(c).Grow(1)
-				a.prefButton(c, t, locales.CheckUpdatesNow(), func() { checkForUpdates() })
+				a.prefButton(c, t, locales.CheckUpdatesNow(), func() { a.checkForUpdates(a.prefs) })
 			})
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, locales.GithubRepoLabel()).FontSize(13).TextColor(t.TextMuted)

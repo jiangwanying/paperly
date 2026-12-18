@@ -1,11 +1,12 @@
 package editor
 
 import (
-	"sort"
-	"strings"
+	"slices"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown/parser"
+
+	"paperly/internal/doc"
 )
 
 // A block shows its matches by wrapping them in <mark> in the source the
@@ -87,59 +88,48 @@ func (e *Editor) markedSource(i int) (string, bool) {
 }
 
 // markBlock writes the tags into block i's source.
-func (e *Editor) markBlock(i int) (string, bool) {
+func (e *Editor) markBlock(i int, overlay ...doc.Span) (string, bool) {
 	b, ok := e.doc.Block(i)
 	if !ok {
 		return "", false
 	}
-	blocks := e.doc.Blocks()
-	if i < 0 || i >= len(blocks) {
+	d := e.previewParser()
+	src := d.Source()
+	if len(overlay) == 0 {
+		for _, hit := range e.hits {
+			if hit.Start < b.End && hit.End > b.Start {
+				overlay = append(overlay, hit.Span)
+			}
+		}
+	}
+	if len(overlay) == 0 {
 		return "", false
 	}
-	d := e.doc.Parse()
-	idx := blocks[i].Index
-	if d == nil || idx < 0 || idx >= d.Len() {
-		return "", false
-	}
-	spans := textSpans(d, idx, nil)
-	if len(spans) == 0 {
-		return "", false
-	}
-	src := e.doc.Source()
-	if b.End > len(src) || b.Start > b.End {
-		return "", false
-	}
-	body := src[b.Start:b.End]
-	// The matches that fall in those stretches, in the block's bytes.
+	spans := textSpans(d, b.Index, nil)
 	var cuts []textSpan
 	for _, sp := range spans {
-		for _, h := range e.hits {
-			s, end := max(h.Start, sp.start), min(h.End, sp.end)
-			if s >= end || !markSafe(src, s, end) {
-				continue
+		for _, span := range overlay {
+			start, end := max(span.Start, sp.start, b.Start), min(span.End, sp.end, b.End)
+			if start < end && markSafe(src, start, end) {
+				cuts = append(cuts, textSpan{start, end})
 			}
-			cuts = append(cuts, textSpan{s - b.Start, end - b.Start})
 		}
 	}
 	if len(cuts) == 0 {
 		return "", false
 	}
-	sort.Slice(cuts, func(a, c int) bool { return cuts[a].start < cuts[c].start })
-	var sb strings.Builder
-	sb.Grow(len(body) + 13*len(cuts))
-	last := 0
-	for _, c := range cuts {
-		if c.start < last || c.end > len(body) {
+	slices.SortFunc(cuts, func(a, b textSpan) int { return a.start - b.start })
+	last := b.Start
+	edits := make([]previewEdit, 0, 2*len(cuts))
+	for _, cut := range cuts {
+		if cut.start < last {
 			continue
 		}
-		sb.WriteString(body[last:c.start])
-		sb.WriteString("<mark>")
-		sb.WriteString(body[c.start:c.end])
-		sb.WriteString("</mark>")
-		last = c.end
+		edits = append(edits, previewEdit{cut.start, cut.start, "<mark>"}, previewEdit{cut.end, cut.end, "</mark>"})
+		last = cut.end
 	}
-	sb.WriteString(body[last:])
-	return sb.String(), true
+	edits = e.previewLinks(d, b, b.Start, b.End, edits)
+	return readableSrc(applyPreviewEdits(src, b.Start, b.End, edits)), true
 }
 
 // markSafe reports whether the bytes s to e of src are the text itself: a

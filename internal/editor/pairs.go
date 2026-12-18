@@ -59,7 +59,7 @@ func (s *pairInput) observe(ev ui.InputEvent) {
 	}
 }
 
-func bindPairs(field ui.Element, value *string, state *pairInput, code bool) bool {
+func bindPairs(field ui.Element, value *string, state *pairInput, code bool, observe func(ui.InputEvent)) bool {
 	before := *state
 	current := *value
 	change := textChange{current, 0, 0}
@@ -80,7 +80,10 @@ func bindPairs(field ui.Element, value *string, state *pairInput, code bool) boo
 	state.typed = ""
 	state.events = 0
 	state.blocked, state.backspace = false, false
-	field.ObserveInput(state.observe)
+	field.ObserveInput(func(event ui.InputEvent) {
+		observe(event)
+		state.observe(event)
+	})
 	return changed
 }
 
